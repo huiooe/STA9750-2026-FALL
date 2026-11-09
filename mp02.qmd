@@ -1069,7 +1069,7 @@ ggsave(
 
 # **GTA IV Green Trnansit Awards: Who is the winner? The most environmentally friendly Transit Agency!**
 
-## **FOR IMMEDIATE RELEASE**\n
+## **FOR IMMEDIATE RELEASE**
 ### November 5, 2026
 
 Each year, GTA awards prizes to the small, medium, and large transit agencies that score the highest on the GTA Value Index (GTA VI). Our analysis will bring in data from two federal sources, the **National Transit Database** and the **Energy Information Administration**.
