@@ -22,13 +22,7 @@ website:
 format:
   html:
     theme: flatly
-    toc: true
-    toc-location: left
-    toc-depth: 3
-    smooth-scroll: true
-    code-fold: true
-    code-summary: "Show the code"
-    code-copy: hover
+    toc: false
 
 editor:
   mode: source
