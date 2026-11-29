@@ -1,5 +1,1412 @@
 ---
-title: "Mini-Project Placeholder"
+title: "Mini-Project#03: Where My People At"
+format:
+  html:
+    mainfont: "Arial"
+    fontsize: "12px"
+    linestretch: 1.5
 ---
 
-This is a placeholder for STA9750 Mini-Project 3. Check back soon for more!
+In this page, we will explore patterns of population density within the United States, with an eye towards identifying pockets of high density within the US and important ethnic enclaves. The analysis will principally rely on data from the American Community Survey (ACS), the long-running premier national survey conducted by the US Census Bureau.
+
+```{r}
+library(tidycensus)
+library(tidyverse)
+```
+
+## Data Acquisition
+**Task 1: Data Acquisition - CBSA Population Breakdown**
+The following code downloads 2024 ACS 5-year population estimates for Core-Based Statistical Areas (CBSA).
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+
+library(fs)
+library(gt)
+library(skimr)
+
+load_cbsa_data <- function(){
+
+  data_dir <- path("data", "mp03")
+
+  if(!dir_exists(data_dir)){
+    dir_create(data_dir, showWarnings = FALSE, recurse = TRUE)
+  }
+
+  ACS_FILE <- path(data_dir, "acs_cbsa.csv")
+
+  if(!file_exists(ACS_FILE)){
+
+    CBSA_DATA <- get_acs(
+      geography = "cbsa",
+      variables = c(
+        total_population = "B01003_001"
+      ),
+      year = 2024,
+      survey = "acs5",
+      geometry = FALSE,
+      cache_table = TRUE
+    )
+    write_csv(CBSA_DATA, ACS_FILE)
+  }
+  read_csv(ACS_FILE, show_col_types = FALSE)
+}
+
+CBSA_DATA <- load_cbsa_data()
+CBSA_DATA |> 
+  select(-moe) |>
+  pivot_wider(names_from=variable, values_from=estimate) |>
+  head(5) |>
+  knitr::kable()
+```
+
+**Task 2: Data Acquisition - NYC Tract Population Breakdown**
+The following code downloads ACS population estimates and tract geometries for the five NYC counties, including:
+1. New York (Manhattan)
+2. Kings (Brooklyn)
+3. Queens
+4. Bronx
+5. Richmond (Staten Island)
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+library(sf)
+
+load_nyc_tracts_data <- function(){
+
+  data_dir <- path("data", "mp03")
+
+  if(!dir_exists(data_dir)){
+    dir_create(data_dir, showWarnings = FALSE, recurse = TRUE)
+  }
+
+  ACS_FILE <- path(data_dir, "acs_nyc.shp")
+
+  if(!file_exists(ACS_FILE)){
+
+    NYCtracts_DATA <- get_acs(
+      state = "NY",
+      county = c("New York", "Kings", "Queens", "Bronx", "Richmond"),
+      geography = "tract",
+      variables = c(
+        total_population = "B01003_001"
+      ),
+      year = 2024,
+      survey = "acs5",
+      geometry = TRUE,
+      cache_table = TRUE
+    )
+    sf::write_sf(NYCtracts_DATA, ACS_FILE)
+  }
+  sf::read_sf(ACS_FILE)
+}
+
+NYCtracts_DATA <- load_nyc_tracts_data()
+
+NYCtracts_DATA |> 
+  select(-moe) |>
+  pivot_wider(names_from=variable, values_from=estimate) |>
+  head(5) |>
+  knitr::kable()
+```
+
+**Task 3: Data Acquisition - NYC NTAs**
+The following code downloads and extracts NYC neighborhood tabulation area shapefiles.
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+
+load_nyc_nta <- function(){
+
+  data_dir <- path("data", "mp03")
+
+  if(!dir_exists(data_dir)){
+    dir_create(data_dir, showWarnings = FALSE, recurse = TRUE)
+  }
+
+  NTA_ZIP <- path(data_dir, "nynta2010_26d.zip")
+  NTA_DIR <- path(data_dir, "nynta2010_26d")
+
+  # Download ZIP only if it doesn't exist
+  if(!file_exists(NTA_ZIP)){
+    download.file(
+      url = "https://www.nyc.gov/assets/planning/download/zip/data-maps/open-data/nynta2010_26d.zip",
+      destfile = NTA_ZIP,
+      mode = "wb",
+      quiet = TRUE
+    )
+  }
+
+  # Unzip only if shapefile hasn't been extracted
+  shp_files <- if(dir_exists(NTA_DIR)){
+    dir_ls(NTA_DIR, recurse = TRUE, regexp = "\\.shp$")
+  } else {
+    character(0)
+  }
+
+  if(length(shp_files) == 0){
+    unzip(NTA_ZIP, exdir = NTA_DIR)
+
+    shp_files <- dir_ls(
+      NTA_DIR,
+      recurse = TRUE,
+      regexp = "\\.shp$"
+    )
+  }
+
+  # Read shapefile
+  NTA_DATA <- sf::st_read(shp_files[1], quiet = TRUE)
+
+  return(NTA_DATA)
+}
+
+NYC_NTA <- load_nyc_nta()
+
+NYC_NTA |>
+  st_drop_geometry() |>
+  head(10) |>
+  knitr::kable()
+```
+
+**Task 4: Aggregate Tract Data to the NTA level**
+The purpose of this step is to spatially join census tracts to NTAs and aggregates population estimates by neighborhood.
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+library(sf)
+
+#| code-fold: true
+#| code-summary: "Show Code"
+
+# Create cache directory
+data_dir <- path("data", "mp03")
+
+if(!dir_exists(data_dir)){
+  dir_create(data_dir, recurse = TRUE)
+}
+
+JOINED_FILE <- path(data_dir, "nyc_tracts_nta.rds")
+
+# Check if cached spatial join exists
+if(file_exists(JOINED_FILE)){
+
+  NYCtracts_NTA <- readRDS(JOINED_FILE)
+
+} else {
+
+  # Match coordinate systems
+  NYC_NTA <- st_transform(
+    NYC_NTA,
+    st_crs(NYCtracts_DATA)
+  )
+
+  # Spatial join
+  NYCtracts_NTA <- st_join(
+    NYCtracts_DATA,
+    NYC_NTA,
+    join = st_intersects,
+    largest = TRUE
+  )
+
+  # Save joined data
+  saveRDS(NYCtracts_NTA, JOINED_FILE)
+}
+
+# Aggregate population by neighborhood
+NTA_POPULATION <- NYCtracts_NTA |>
+  st_drop_geometry() |>
+  group_by(NTACode, NTAName) |>
+  summarize(
+    total_population = sum(estimate, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# Reconnect population to NTA geometry
+NYC_NTA_POPULATION <- NYC_NTA |>
+  left_join(
+    NTA_POPULATION,
+    by = c("NTACode", "NTAName")
+  )
+
+# Display results
+NYC_NTA_POPULATION |>
+  st_drop_geometry() |>
+  select(NTACode, NTAName, total_population) |>
+  head(10) |>
+  knitr::kable()
+```
+
+**Task 5: Download PLUTO**
+This step is to download NYC PLUTO records from the NYC Open Data API in paginated batches and caches the results.
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+load_pluto_data <- function() {
+
+  data_dir <- path("data", "mp03")
+  dir_create(data_dir, recurse = TRUE)
+
+  PLUTO_FILE <- path(data_dir, "pluto_data.csv")
+
+  # Use cached data if available
+  if (file_exists(PLUTO_FILE)) {
+    message("Using cached PLUTO data...")
+    return(readr::read_csv(
+      PLUTO_FILE,
+      show_col_types = FALSE
+    ))
+  }
+
+  API_URL <- "https://data.cityofnewyork.us/resource/64uk-42ks.csv"
+
+  limit <- 5000
+  offset <- 0
+  PLUTO_PAGES <- list()
+
+  repeat {
+
+    message("Downloading offset: ", offset)
+
+    response <- httr2::request(API_URL) |>
+      httr2::req_url_query(
+        `$limit` = limit,
+        `$offset` = offset
+      ) |>
+      httr2::req_timeout(120) |>
+      httr2::req_retry(max_tries = 5) |>
+      httr2::req_perform()
+
+    page <- readr::read_csv(
+      httr2::resp_body_string(response),
+      show_col_types = FALSE
+    )
+
+    PLUTO_PAGES[[length(PLUTO_PAGES) + 1]] <- page
+
+    message("Rows received: ", nrow(page))
+
+    if (nrow(page) < limit) break
+
+    offset <- offset + limit
+  }
+
+  # Combine pages
+  PLUTO_DATA <- dplyr::bind_rows(PLUTO_PAGES)
+
+  # Save CSV
+  readr::write_csv(PLUTO_DATA, PLUTO_FILE)
+
+  message("Download complete: ", nrow(PLUTO_DATA), " rows.")
+
+  return(PLUTO_DATA)
+}
+
+PLUTO_DATA <- load_pluto_data()
+```
+
+## Data Cleaning and Preparation
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+# Load PLUTO data
+PLUTO_DATA <- load_pluto_data()
+
+# Inspect the dataset
+dim(PLUTO_DATA)
+names(PLUTO_DATA)
+
+# Check relevant variables
+PLUTO_DATA |>
+  select(bct2020, comarea, officearea, resarea,
+         unitsres, unitstotal) |>
+  glimpse()
+
+```
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+# Borough digit to county FIPS
+boro_fips <- c(
+  "1" = "061",
+  "2" = "005",
+  "3" = "047",
+  "4" = "081",
+  "5" = "085"
+)
+
+# Clean PLUTO data
+pluto_clean <- PLUTO_DATA |>
+  mutate(
+    across(
+      c(comarea, resarea, officearea, unitsres, unitstotal),
+      ~ replace_na(as.numeric(.x), 0)
+    ),
+
+    # Construct 11-digit census tract GEOID
+    GEOID = if_else(
+      is.na(bct2020) | nchar(as.character(bct2020)) < 7,
+      NA_character_,
+      paste0(
+        "36",
+        unname(boro_fips[substr(as.character(bct2020), 1, 1)]),
+        substr(as.character(bct2020), 2, 7)
+      )
+    )
+  ) |>
+  filter(!is.na(GEOID))
+
+# Check cleaned data
+glimpse(pluto_clean)
+
+# Check missing GEOIDs
+sum(is.na(pluto_clean$GEOID))
+
+
+# Aggregate PLUTO records to census tract level
+pluto_tract <- pluto_clean |>
+  group_by(GEOID) |>
+  summarise(
+    office = sum(officearea, na.rm = TRUE),
+    comarea = sum(comarea, na.rm = TRUE),
+    resarea = sum(resarea, na.rm = TRUE),
+    units = sum(unitsres, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# Inspect tract-level results
+pluto_tract |>
+  arrange(desc(office)) |>
+  head(10) |>
+  knitr::kable()
+```
+
+
+## Data Intergation and Initial Exploration
+**Task 6: Exploratory Data Analysis**
+
+**1. Which NYC census tract has the most office floor area in NYC?**
+
+**Hint: Use the bct2020 column of the PLUTO data to get census tract ID and the office area column to get office area. I think you can safely treat NA values in office area as 0s.**
+
+To answer this question, 
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+# Find census tract with the largest office floor area
+most_office_tract <- pluto_tract |>
+  arrange(desc(office)) |>
+  slice_head(n = 1)
+
+# Add census tract name
+most_office_tract <- most_office_tract |>
+  left_join(
+    NYCtracts_DATA |>
+      st_drop_geometry() |>
+      select(GEOID, NAME) |>
+      distinct(),
+    by = "GEOID"
+  )
+
+# Display answer
+most_office_tract |>
+  select(GEOID, NAME, office) |>
+  mutate(
+    office_sqft = scales::comma(office)
+  ) |>
+  select(GEOID, NAME, office_sqft) |>
+  knitr::kable(
+    col.names = c(
+      "Census Tract GEOID",
+      "Census Tract Name",
+      "Office Floor Area (sq. ft.)"
+    ),
+    caption = "NYC Census Tract with the Most Office Floor Area"
+  )
+```
+
+**2. Which NYC NTA has the most residential units (unitsses in PLUTO)?**
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+# Match coordinate reference systems
+NYC_NTA <- st_transform(
+  NYC_NTA,
+  st_crs(NYCtracts_DATA)
+)
+
+# Assign each census tract to the NTA
+# with the largest spatial intersection
+tract_nta <- st_join(
+  NYCtracts_DATA |>
+    select(GEOID),
+  NYC_NTA |>
+    select(NTACode, NTAName),
+  join = st_intersects,
+  largest = TRUE
+) |>
+  st_drop_geometry() |>
+  select(GEOID, NTACode, NTAName) |>
+  distinct(GEOID, .keep_all = TRUE)
+
+# Check the tract-to-NTA correspondence
+tract_nta |>
+  head(10) |>
+  knitr::kable()
+
+
+# Join PLUTO residential units to NTA
+pluto_nta <- pluto_tract |>
+  left_join(
+    tract_nta,
+    by = "GEOID"
+  )
+
+# Aggregate residential units by NTA
+nta_units <- pluto_nta |>
+  filter(!is.na(NTACode)) |>
+  group_by(NTACode, NTAName) |>
+  summarise(
+    total_residential_units = sum(units, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+# Join PLUTO residential units to NTA
+pluto_nta <- pluto_tract |>
+  left_join(
+    tract_nta,
+    by = "GEOID"
+  )
+
+# Aggregate residential units by NTA
+nta_units <- pluto_nta |>
+  filter(!is.na(NTACode)) |>
+  group_by(NTACode, NTAName) |>
+  summarise(
+    total_residential_units = sum(units, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+# Top 10 NTAs by residential units
+top10_nta <- nta_units |>
+  arrange(desc(total_residential_units)) |>
+  slice_head(n = 10) |>
+  mutate(
+    rank = row_number(),
+    residential_units = scales::comma(
+      total_residential_units
+    )
+  ) |>
+  select(
+    rank,
+    NTACode,
+    NTAName,
+    residential_units
+  )
+
+knitr::kable(
+  top10_nta,
+  col.names = c(
+    "Rank",
+    "NTA Code",
+    "Neighborhood",
+    "Residential Units"
+  ),
+  caption = "Top 10 NYC Neighborhoods by Residential Units"
+)
+
+
+library(ggplot2)
+
+ggplot(
+  nta_units |>
+    slice_max(
+      order_by = total_residential_units,
+      n = 10
+    ) |>
+    mutate(
+      NTAName = reorder(
+        NTAName,
+        total_residential_units
+      )
+    ),
+  aes(
+    x = NTAName,
+    y = total_residential_units
+  )
+) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  scale_y_continuous(
+    labels = scales::comma
+  ) +
+  labs(
+    title = "Top 10 NYC NTAs by Residential Units",
+    x = "Neighborhood",
+    y = "Total Residential Units",
+    caption = "Source: NYC PLUTO"
+  ) +
+  theme_minimal()
+
+```
+
+**3. Which NYC census tract has the highest population density, measured as population per square foot of residential space? Do your answers change if you measure by population per residential unit?**
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+# Extract population estimates from ACS
+tract_population <- NYCtracts_DATA |>
+  st_drop_geometry() |>
+  select(GEOID, population = estimate) |>
+  distinct(GEOID, .keep_all = TRUE)
+
+# Join population and PLUTO data
+tract_analysis <- tract_population |>
+  left_join(
+    pluto_tract,
+    by = "GEOID"
+  ) |>
+  mutate(
+    across(
+      c(office, comarea, resarea, units),
+      ~ replace_na(.x, 0)
+    )
+  )
+
+tract_analysis <- tract_analysis |>
+  mutate(
+    # Population per square foot of residential space
+    population_per_sqft = if_else(
+      resarea > 0,
+      population / resarea,
+      NA_real_
+    ),
+
+    # Population per residential unit
+    population_per_unit = if_else(
+      units > 0,
+      population / units,
+      NA_real_
+    )
+  )
+
+# Highest population per square foot
+highest_density_sqft <- tract_analysis |>
+  filter(
+    population > 0,
+    resarea > 0
+  ) |>
+  arrange(desc(population_per_sqft)) |>
+  slice_head(n = 10)
+
+# Highest population per residential unit
+highest_density_unit <- tract_analysis |>
+  filter(
+    population > 0,
+    units > 0
+  ) |>
+  arrange(desc(population_per_unit)) |>
+  slice_head(n = 10)
+
+# Display results
+highest_density_sqft |>
+  select(
+    GEOID,
+    population,
+    resarea,
+    population_per_sqft
+  ) |>
+  knitr::kable(
+    digits = 4,
+    caption = "Top 10 Tracts by Population per Residential Square Foot"
+  )
+
+highest_density_unit |>
+  select(
+    GEOID,
+    population,
+    units,
+    population_per_unit
+  ) |>
+  knitr::kable(
+    digits = 3,
+    caption = "Top 10 Tracts by Population per Residential Unit"
+  )
+
+# Compare the top-ranked census tracts
+density_comparison <- bind_rows(
+  highest_density_sqft |>
+    slice_head(n = 1) |>
+    transmute(
+      measure = "Population per residential sqft",
+      GEOID,
+      population,
+      housing = resarea,
+      density = population_per_sqft
+    ),
+
+  highest_density_unit |>
+    slice_head(n = 1) |>
+    transmute(
+      measure = "Population per residential unit",
+      GEOID,
+      population,
+      housing = units,
+      density = population_per_unit
+    )
+)
+
+knitr::kable(
+  density_comparison,
+  digits = 3,
+  caption = "Comparison of Highest-Density NYC Census Tracts"
+)
+
+```
+**4. What 5 metro areas, other than NYC, have the largest share of population that identify with your ancestry of interest?**
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+
+# my ancestry of interest is Chinese
+# B02018_002 Chinese, except Taiwanese
+# B02018_001 Total Asian groups tallied
+# B01003_001 Total population
+
+# Step 1: Download the required data
+library(tidycensus)
+library(tidyverse)
+library(fs)
+
+# Data directory
+data_dir <- path("data", "mp03")
+dir_create(data_dir, recurse = TRUE)
+
+# ACS year and variables
+ACS_YEAR <- 2024
+
+CHINESE_VARS <- c(
+  chinese = "B02018_002",
+  population = "B01003_001"
+)
+
+# Download CBSA data
+load_chinese_cbsa <- function() {
+
+  file <- path(data_dir, "chinese_cbsa.csv")
+
+  if (!file_exists(file)) {
+
+    cbsa_data <- get_acs(
+      geography = "cbsa",
+      variables = CHINESE_VARS,
+      year = ACS_YEAR,
+      survey = "acs5",
+      geometry = FALSE,
+      cache_table = TRUE
+    )
+
+    write_csv(cbsa_data, file)
+  }
+
+  read_csv(file, show_col_types = FALSE)
+}
+
+CHINESE_CBSA <- load_chinese_cbsa()
+
+# Download US-level data
+CHINESE_US <- get_acs(
+  geography = "us",
+  variables = CHINESE_VARS,
+  year = ACS_YEAR,
+  survey = "acs5",
+  geometry = FALSE
+)
+
+# Download state-level data
+CHINESE_STATE <- get_acs(
+  geography = "state",
+  variables = CHINESE_VARS,
+  year = ACS_YEAR,
+  survey = "acs5",
+  geometry = FALSE
+)
+
+# Convert CBSA data to wide format
+chinese_cbsa <- CHINESE_CBSA |>
+  select(GEOID, NAME, variable, estimate, moe) |>
+  pivot_wider(
+    names_from = variable,
+    values_from = c(estimate, moe)
+  ) |>
+  rename(
+    chinese_population = estimate_chinese,
+    total_population = estimate_population,
+    chinese_moe = moe_chinese,
+    population_moe = moe_population
+  ) |>
+  mutate(
+    chinese_share = chinese_population /
+      total_population,
+
+    chinese_pct = chinese_share * 100
+  )
+
+# Prepare US total
+chinese_us_total <- CHINESE_US |>
+  filter(variable == "chinese") |>
+  pull(estimate)
+
+# Prepare state data
+chinese_state <- CHINESE_STATE |>
+  select(GEOID, NAME, variable, estimate) |>
+  pivot_wider(
+    names_from = variable,
+    values_from = estimate
+  ) |>
+  rename(
+    chinese_population = chinese,
+    total_population = population
+  ) |>
+  mutate(
+    chinese_share = chinese_population /
+      total_population,
+    chinese_pct = chinese_share * 100
+  )
+
+#q4 
+
+# Exclude NYC metropolitan area
+NYC_CBSA <- "35620"
+
+# Rank other CBSAs by Chinese population share
+chinese_metro_top5 <- chinese_cbsa |>
+  filter(
+    GEOID != NYC_CBSA,
+    total_population > 0,
+    !is.na(chinese_share)
+  ) |>
+  arrange(desc(chinese_share)) |>
+  slice_head(n = 5) |>
+  mutate(
+    rank = row_number()
+  ) |>
+  select(
+    rank,
+    GEOID,
+    NAME,
+    chinese_population,
+    total_population,
+    chinese_pct
+  )
+
+# Display results
+chinese_metro_top5 |>
+  mutate(
+    chinese_population = scales::comma(chinese_population),
+    total_population = scales::comma(total_population),
+    chinese_pct = round(chinese_pct, 2)
+  ) |>
+  knitr::kable(
+    caption = "Top Five Non-NYC CBSAs by Chinese Population Share",
+    col.names = c(
+      "Rank",
+      "CBSA",
+      "Metropolitan Area",
+      "Chinese Population",
+      "Total Population",
+      "Chinese Population (%)"
+    )
+  )
+
+
+# First-ranked metro area
+top_chinese_metro <- chinese_metro_top5 |>
+  slice_head(n = 1)
+
+# Extract report values
+top_metro_name <- top_chinese_metro$NAME
+top_metro_share <- top_chinese_metro$chinese_pct
+top_metro_population <- top_chinese_metro$chinese_population
+
+```
+The metropolitan area outside NYC with the highest Chinese population share is `r top_metro_name`, where approximately `r round(top_metro_share, 2)`% of the population identifies as Chinese.
+
+**5. At a not-too-granular level, describe the distribution of ancestries in a large non-NYC city of your choosing from the previous question.**
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+# Select the metro with the largest Chinese population
+selected_metro <- chinese_metro_top5 |>
+  slice_max(
+    order_by = chinese_population,
+    n = 1,
+    with_ties = FALSE
+  )
+
+selected_metro_name <- selected_metro$NAME[[1]]
+selected_metro_geoid <- selected_metro$GEOID[[1]]
+
+# Check selected metropolitan area
+selected_metro_name
+
+# Select detailed Asian group variables from B02018
+asian_vars <- load_variables(
+  year = 2024,
+  dataset = "acs5",
+  cache = TRUE
+) |>
+  filter(
+    str_detect(name, "^B02018_\\d{3}$"),
+    str_detect(
+      label,
+      "^Estimate!!Total Groups Tallied:!!"
+    ),
+    name != "B02018_001"
+  )
+
+# Include total Asian group tallies as denominator
+asian_var_codes <- c(
+  total_groups = "B02018_001",
+  setNames(
+    asian_vars$name,
+    asian_vars$name
+  )
+)
+
+# Download estimates for all CBSAs
+asian_metro_raw <- get_acs(
+  geography = "cbsa",
+  variables = asian_var_codes,
+  year = 2024,
+  survey = "acs5",
+  geometry = FALSE
+)
+# Extract total Asian group tallies
+asian_metro_total <- asian_metro_raw |>
+  filter(
+    GEOID == selected_metro_geoid,
+    variable == "total_groups"
+  ) |>
+  pull(estimate)
+
+# Verify denominator
+if (length(asian_metro_total) != 1 ||
+    is.na(asian_metro_total) ||
+    asian_metro_total <= 0) {
+  stop("Could not find a valid total Asian group estimate.")
+}
+
+# Extract detailed Asian group estimates
+asian_metro_profile <- asian_metro_raw |>
+  filter(
+    GEOID == selected_metro_geoid,
+    variable != "total_groups"
+  ) |>
+  left_join(
+    asian_vars |>
+      select(name, label),
+    by = c("variable" = "name")
+  ) |>
+  mutate(
+    group = str_remove(
+      label,
+      "^Estimate!!Total Groups Tallied:!!"
+    ),
+    percentage = estimate /
+      as.numeric(asian_metro_total) * 100
+  ) |>
+  select(
+    group,
+    estimate,
+    moe,
+    percentage
+  ) |>
+  arrange(desc(estimate))
+
+# Inspect results
+asian_metro_profile |>
+  head(15) |>
+  knitr::kable(
+    digits = 2,
+    caption = paste(
+      "Asian Population Composition in",
+      selected_metro_name
+    )
+  )
+asian_metro_profile |>
+  slice_max(
+    order_by = estimate,
+    n = 10
+  ) |>
+  mutate(
+    group = reorder(group, percentage)
+  ) |>
+  ggplot(
+    aes(
+      x = group,
+      y = percentage
+    )
+  ) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(
+    title = paste(
+      "Asian Population Composition:",
+      selected_metro_name
+    ),
+    subtitle = "ACS 2024 5-year estimates",
+    x = "Asian Group",
+    y = "Percentage of Asian Group Tallies"
+  ) +
+  theme_minimal()
+
+# Largest Asian group
+largest_asian_group <- asian_metro_profile |>
+  slice_max(
+    order_by = estimate,
+    n = 1,
+    with_ties = FALSE
+  )
+
+largest_group_name <- largest_asian_group$group[[1]]
+
+largest_group_pct <- largest_asian_group$percentage[[1]]
+
+# Chinese population share of total metro population
+selected_chinese_pct <- selected_metro$chinese_pct[[1]]
+
+```
+I examine the Asian population composition of r selected_metro_name Chinese residents account for approximately r round(selected_chinese_pct, 2)% of the area's total population. Among the Asian group tallies, the largest reported group is r largest_group_name, representing approximately r round(largest_group_pct, 2)`% of all Asian group tallies.
+
+**6. As a percentage of all US residents who identify with your ancestry of interest, how many live in NY and how many live in other major metro areas?**
+
+**Hint: get_acs(geography="us") will be helpful to get the denominator here.**
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+
+# Extract New York State
+ny_chinese <- chinese_state |>
+  filter(GEOID == "36")
+
+# Calculate national share
+ny_chinese_population <- ny_chinese$chinese_population
+
+ny_chinese_pct_us <- (
+  ny_chinese_population / chinese_us_total
+) * 100
+
+
+
+# Top 10 metropolitan areas by Chinese population
+other_major_metros <- chinese_cbsa |>
+  filter(
+    GEOID != NYC_CBSA,
+    !is.na(chinese_population)
+  ) |>
+  arrange(desc(chinese_population)) |>
+  slice_head(n = 10) |>
+  mutate(
+    percentage_of_us_chinese = (
+      chinese_population / chinese_us_total
+    ) * 100
+  )
+
+# Total Chinese population in these metropolitan areas
+other_metro_chinese_population <- sum(
+  other_major_metros$chinese_population,
+  na.rm = TRUE
+)
+
+# Percentage of national Chinese population
+other_metro_pct_us <- (
+  other_metro_chinese_population /
+    chinese_us_total
+) * 100
+
+
+# Summary of national distribution
+chinese_national_distribution <- tibble(
+  geography = c(
+    "New York State",
+    "Top 10 non-NYC metropolitan areas combined"
+  ),
+
+  chinese_population = c(
+    ny_chinese_population,
+    other_metro_chinese_population
+  ),
+
+  percentage_of_us_chinese = c(
+    ny_chinese_pct_us,
+    other_metro_pct_us
+  )
+)
+
+knitr::kable(
+  chinese_national_distribution |>
+    mutate(
+      chinese_population = scales::comma(
+        chinese_population
+      ),
+      percentage_of_us_chinese = round(
+        percentage_of_us_chinese,
+        2
+      )
+    ),
+  caption = "Geographic Distribution of the US Chinese Population"
+)
+
+
+other_major_metros |>
+  select(
+    NAME,
+    chinese_population,
+    percentage_of_us_chinese
+  ) |>
+  mutate(
+    chinese_population = scales::comma(
+      chinese_population
+    ),
+    percentage_of_us_chinese = round(
+      percentage_of_us_chinese,
+      2
+    )
+  ) |>
+  knitr::kable(
+    caption = "Chinese Population in the Ten Largest Non-NYC Metropolitan Areas"
+  )
+
+```
+
+**7. Do we observe a roughly linear relationship between population and housing (units or area) across NYC tracts or is the relationship more complex?**
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+
+# Calculate correlations
+cor_units <- cor(
+  tract_analysis$population,
+  tract_analysis$units,
+  use = "complete.obs"
+)
+
+cor_resarea <- cor(
+  tract_analysis$population,
+  tract_analysis$resarea,
+  use = "complete.obs"
+)
+
+cor_units
+cor_resarea
+
+library(ggplot2)
+library(patchwork)
+
+# Population vs residential units
+p1 <- ggplot(
+  tract_analysis,
+  aes(x = units, y = population)
+) +
+  geom_point(alpha = 0.5, color = "steelblue") +
+  geom_smooth(
+    method = "lm",
+    color = "red",
+    se = TRUE
+  ) +
+  labs(
+    title = "Population vs Residential Units",
+    x = "Residential Units",
+    y = "Population"
+  ) +
+  theme_minimal()
+
+# Population vs residential floor area
+p2 <- ggplot(
+  tract_analysis,
+  aes(x = resarea, y = population)
+) +
+  geom_point(alpha = 0.5, color = "darkgreen") +
+  geom_smooth(
+    method = "lm",
+    color = "red",
+    se = TRUE
+  ) +
+  labs(
+    title = "Population vs Residential Floor Area",
+    x = "Residential Floor Area (sq. ft.)",
+    y = "Population"
+  ) +
+  theme_minimal()
+
+p1 + p2
+
+
+# Linear model
+model_linear <- lm(
+  population ~ units,
+  data = tract_analysis
+)
+
+# Quadratic model
+model_quadratic <- lm(
+  population ~ units + I(units^2),
+  data = tract_analysis
+)
+
+# Compare models
+summary(model_linear)
+summary(model_quadratic)
+
+anova(model_linear, model_quadratic)
+
+```
+
+**8. What are the NTAs with highest buildings? (You can use PLUTO’s numfloors variable as a measure of height. You don’t need to get actual physical measurements.)**
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+
+pluto_floors <- pluto_clean |>
+  mutate(
+    numfloors = as.numeric(numfloors)
+  ) |>
+  filter(
+    !is.na(numfloors),
+    numfloors > 0
+  )
+
+pluto_floors_nta <- pluto_floors |>
+  left_join(
+    tract_nta,
+    by = "GEOID"
+  ) |>
+  filter(!is.na(NTACode))
+
+nta_building_heights <- pluto_floors_nta |>
+  group_by(NTACode, NTAName) |>
+  summarise(
+    tallest_building = max(numfloors, na.rm = TRUE),
+    average_floors = mean(numfloors, na.rm = TRUE),
+    median_floors = median(numfloors, na.rm = TRUE),
+    number_of_records = n(),
+    .groups = "drop"
+  )
+
+# Top 10 NTAs by tallest building
+top10_tallest_nta <- nta_building_heights |>
+  arrange(desc(tallest_building)) |>
+  slice_head(n = 10)
+
+knitr::kable(
+  top10_tallest_nta,
+  digits = 2,
+  caption = "Top 10 NYC NTAs by Maximum Building Floors"
+)
+
+ggplot(
+  nta_building_heights |>
+    slice_max(
+      order_by = tallest_building,
+      n = 10
+    ) |>
+    mutate(
+      NTAName = reorder(
+        NTAName,
+        tallest_building
+      )
+    ),
+  aes(
+    x = NTAName,
+    y = tallest_building
+  )
+) +
+  geom_col(fill = "darkorange") +
+  coord_flip() +
+  labs(
+    title = "NYC Neighborhoods with the Tallest Buildings",
+    x = "Neighborhood",
+    y = "Maximum Number of Floors",
+    caption = "Source: NYC PLUTO"
+  ) +
+  theme_minimal()
+
+```
+
+**9. Visualize how population density varies across NYC?**
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+
+# Project geometries to a suitable NYC coordinate system
+tract_map <- NYCtracts_DATA |>
+  st_transform(2263) |>
+  mutate(
+    land_area_sqmi = as.numeric(
+      st_area(geometry)
+    ) / 27878400
+  )
+
+# Add population density
+tract_map <- tract_map |>
+  mutate(
+    population_density = estimate / land_area_sqmi
+  ) |>
+  filter(
+    !is.na(population_density),
+    land_area_sqmi > 0
+  )
+
+ggplot(tract_map) +
+  geom_sf(
+    aes(fill = population_density),
+    color = "white",
+    linewidth = 0.05
+  ) +
+  scale_fill_viridis_c(
+    option = "magma",
+    labels = scales::comma,
+    name = "People per sq. mile"
+  ) +
+  labs(
+    title = "Population Density Across NYC Census Tracts",
+    subtitle = "2024 ACS 5-year population estimates",
+    caption = "Source: US Census Bureau ACS 2024"
+  ) +
+  theme_void() +
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      size = 14
+    ),
+    legend.position = "right"
+  )
+
+# Identify borough using GEOID county FIPS
+tract_map <- tract_map |>
+  mutate(
+    borough = case_when(
+      substr(GEOID, 3, 5) == "061" ~ "Manhattan",
+      substr(GEOID, 3, 5) == "005" ~ "Bronx",
+      substr(GEOID, 3, 5) == "047" ~ "Brooklyn",
+      substr(GEOID, 3, 5) == "081" ~ "Queens",
+      substr(GEOID, 3, 5) == "085" ~ "Staten Island"
+    )
+  )
+
+# Average tract population density by borough
+borough_density <- tract_map |>
+  st_drop_geometry() |>
+  group_by(borough) |>
+  summarise(
+    average_density = mean(
+      population_density,
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  ) |>
+  arrange(desc(average_density))
+
+knitr::kable(
+  borough_density,
+  digits = 0,
+  caption = "Average Census Tract Population Density by Borough"
+)
+```
+
+**10. How many New Yorkers live in areas that could be described as ‘primarily commercial’? (This one is particularly open-ended.)**
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+
+commercial_tracts <- tract_analysis |>
+  mutate(
+    commercial_share = if_else(
+      comarea + resarea > 0,
+      comarea / (comarea + resarea),
+      NA_real_
+    ),
+
+    primarily_commercial = commercial_share > 0.50
+  )
+
+# Check classification
+commercial_tracts |>
+  count(primarily_commercial) |>
+  knitr::kable()
+
+commercial_population <- commercial_tracts |>
+  filter(
+    primarily_commercial == TRUE
+  ) |>
+  summarise(
+    commercial_population = sum(
+      population,
+      na.rm = TRUE
+    )
+  )
+
+# Calculate total NYC population
+total_nyc_population <- sum(
+  commercial_tracts$population,
+  na.rm = TRUE
+)
+
+# Calculate percentage
+commercial_summary <- commercial_population |>
+  mutate(
+    total_population = total_nyc_population,
+    percentage = commercial_population /
+      total_population * 100
+  )
+
+knitr::kable(
+  commercial_summary,
+  digits = 2,
+  caption = "Population Living in Primarily Commercial NYC Census Tracts"
+)
+
+# Sensitivity analysis
+commercial_thresholds <- tibble(
+  threshold = c(0.40, 0.50, 0.60, 0.70)
+)
+
+commercial_sensitivity <- commercial_thresholds |>
+  rowwise() |>
+  mutate(
+    population = sum(
+      commercial_tracts$population[
+        commercial_tracts$commercial_share > threshold
+      ],
+      na.rm = TRUE
+    ),
+
+    percentage = population /
+      total_nyc_population * 100
+  ) |>
+  ungroup()
+
+knitr::kable(
+  commercial_sensitivity,
+  digits = 2,
+  caption = "Sensitivity of Commercial Population Estimates"
+)
+
+```
+
+## Final Deliverable:Atlas of Communities Entry
+write entry for Welcomed by the New Colossus.
+
+Write an overview and brief story about “X”-Americans, discussing where they live in NYC and where they can be found throughout the US. Your write up should include at least 4 numerical facts and two maps of your choosing. (These can be, but are not required to be, related to the EDA performed above.) Make sure to include relevant historical context as well. This should be at least 300 words, but you can use more if you have more information to add.
+
+
+
+::: {.callout-note title="AI Usage Statement" collapse="true"}
+ChatGPT was used to help write the code in this project, but all non-code text was generated without the use of any Generative AI tools. Additionally, ChatGPT was used to provide additional background information on the topic and to brainstorm ideas for the final open-ended prompt.
+:::
