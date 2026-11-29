@@ -22,8 +22,7 @@ website:
 format:
   html:
     theme: flatly
-    css: custom.css
-    toc: true
+    toc: false
     toc-location: left
     toc-depth: 3
     smooth-scroll: true
