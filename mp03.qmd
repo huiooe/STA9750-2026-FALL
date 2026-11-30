@@ -16,7 +16,8 @@ library(tidyverse)
 
 ## Data Acquisition
 **Task 1: Data Acquisition - CBSA Population Breakdown**
-The following code downloads 2024 ACS 5-year population estimates for Core-Based Statistical Areas (CBSA).
+
+The following code downloads 2024 ACS 5-year population estimates for Core-Based Statistical Areas (CBSA), which provides a table of the CBSA population breakdown.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -61,12 +62,14 @@ CBSA_DATA |>
 ```
 
 **Task 2: Data Acquisition - NYC Tract Population Breakdown**
+
 The following code downloads ACS population estimates and tract geometries for the five NYC counties, including:
 1. New York (Manhattan)
 2. Kings (Brooklyn)
 3. Queens
 4. Bronx
 5. Richmond (Staten Island)
+
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -111,7 +114,9 @@ NYCtracts_DATA |>
 ```
 
 **Task 3: Data Acquisition - NYC NTAs**
+
 The following code downloads and extracts NYC neighborhood tabulation area shapefiles.
+
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -169,7 +174,9 @@ NYC_NTA |>
 ```
 
 **Task 4: Aggregate Tract Data to the NTA level**
-The purpose of this step is to spatially join census tracts to NTAs and aggregates population estimates by neighborhood.
+
+The purpose of this step is to spatially join census tracts to NTAs and aggregates population estimates by neighborhood. The coordinate system of these two datasets are different, therefore, an additional step to transform the datasets in order to match coordinate system is made.
+
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -237,7 +244,9 @@ NYC_NTA_POPULATION |>
 ```
 
 **Task 5: Download PLUTO**
-This step is to download NYC PLUTO records from the NYC Open Data API in paginated batches and caches the results.
+
+This step is to download NYC PLUTO records from the NYC Open Data API in paginated batches and caches the results. Limit of the download is set to 5000 to render faser processing of the download.
+
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -305,6 +314,7 @@ PLUTO_DATA <- load_pluto_data()
 ```
 
 ## Data Cleaning and Preparation
+Before moving into more analysis, this step cleans NYC PLUTO data and aggregates property level records to the census tract level. 
 
 ```{r}
 #| code-fold: true
@@ -319,8 +329,9 @@ names(PLUTO_DATA)
 # Check relevant variables
 PLUTO_DATA |>
   select(bct2020, comarea, officearea, resarea,
-         unitsres, unitstotal) |>
-  glimpse()
+        unitsres, unitstotal) |>
+  head(10) |>
+  knitr::kable()
 
 ```
 
@@ -358,7 +369,7 @@ pluto_clean <- PLUTO_DATA |>
   filter(!is.na(GEOID))
 
 # Check cleaned data
-glimpse(pluto_clean)
+# glimpse(pluto_clean)
 
 # Check missing GEOIDs
 sum(is.na(pluto_clean$GEOID))
@@ -388,9 +399,7 @@ pluto_tract |>
 
 **1. Which NYC census tract has the most office floor area in NYC?**
 
-**Hint: Use the bct2020 column of the PLUTO data to get census tract ID and the office area column to get office area. I think you can safely treat NA values in office area as 0s.**
-
-To answer this question, 
+To answer this question, we use the pluto dataset by sorting office floor area in descending order. The following table is resulted from the analysis. It shows **Census Tract 9, New York County, New York** has the most office floor area in NYC
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -426,7 +435,11 @@ most_office_tract |>
   )
 ```
 
+
 **2. Which NYC NTA has the most residential units (unitsses in PLUTO)?**
+
+From the table below, we interpret that **MN12 Upper West Side** has the most residential units, with **75,509** residential units.
+
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -451,9 +464,9 @@ tract_nta <- st_join(
   distinct(GEOID, .keep_all = TRUE)
 
 # Check the tract-to-NTA correspondence
-tract_nta |>
-  head(10) |>
-  knitr::kable()
+# tract_nta |>
+#  head(10) |>
+#  knitr::kable()
 
 
 # Join PLUTO residential units to NTA
@@ -554,6 +567,9 @@ ggplot(
 ```
 
 **3. Which NYC census tract has the highest population density, measured as population per square foot of residential space? Do your answers change if you measure by population per residential unit?**
+
+**Brooklyn Sunset Park** has the highest population density, as illustrated in the tables below as GEOID 36047001801. The answer does not change when measure by population per residential units and population per square feet.
+
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -666,7 +682,12 @@ knitr::kable(
 )
 
 ```
+
 **4. What 5 metro areas, other than NYC, have the largest share of population that identify with your ancestry of interest?**
+
+I chose Chinese as my ancestry of interest.
+
+Other than NYC, the following 5 metro areas of different states were identified as to have the largest share of population of Chinese. Three of them are Hawaii metro area and two of them are from California metro area.
 
 ```{r}
 #| code-fold: true
@@ -982,11 +1003,10 @@ largest_group_pct <- largest_asian_group$percentage[[1]]
 selected_chinese_pct <- selected_metro$chinese_pct[[1]]
 
 ```
-I examine the Asian population composition of r selected_metro_name Chinese residents account for approximately r round(selected_chinese_pct, 2)% of the area's total population. Among the Asian group tallies, the largest reported group is r largest_group_name, representing approximately r round(largest_group_pct, 2)`% of all Asian group tallies.
+I examine the Asian population composition of `r selected_metro_name` Chinese residents account for approximately `r round(selected_chinese_pct, 2)`% of the area's total population. Among the Asian group tallies, the largest reported group is `r largest_group_name`, representing approximately `r round(largest_group_pct, 2)`% of all Asian group tallies.
 
 **6. As a percentage of all US residents who identify with your ancestry of interest, how many live in NY and how many live in other major metro areas?**
 
-**Hint: get_acs(geography="us") will be helpful to get the denominator here.**
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -1062,8 +1082,13 @@ knitr::kable(
     ),
   caption = "Geographic Distribution of the US Chinese Population"
 )
+```
 
+As a percentage of all US residents who are Chinese, 787,938 live in New York State, representing 14.3% of the total Chinese population in the US. 46.9% live in other major metro areas. The comparison is illustrated in the following table.
 
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
 other_major_metros |>
   select(
     NAME,
@@ -1085,7 +1110,12 @@ other_major_metros |>
 
 ```
 
+This table helps identify the percentage and population of Chinese living in the top 10 other major metro areas across US.
+
 **7. Do we observe a roughly linear relationship between population and housing (units or area) across NYC tracts or is the relationship more complex?**
+
+Population and housing across NYC tracts show strongly positive relationship between each other. The scatter plot shown below suggests a roughly linear relationship. We can interpret that more housing can lead to more population in the neighborhood.
+
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -1169,6 +1199,9 @@ anova(model_linear, model_quadratic)
 ```
 
 **8. What are the NTAs with highest buildings? (You can use PLUTO’s numfloors variable as a measure of height. You don’t need to get actual physical measurements.)**
+
+The table and box plot shows **Borough Park** has the highest buildings according to NYC PLUTO's numfloors variable.
+
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -1321,6 +1354,10 @@ knitr::kable(
 ```
 
 **10. How many New Yorkers live in areas that could be described as ‘primarily commercial’? (This one is particularly open-ended.)**
+
+The first step made to answer this question is to identify if the tracts are 'primarily commercial', in which i define 'primarily commercial' as buildings with 50% or more area that is used as commercial space. The analysis resulted in 647,175 population living in areas that could be described as primarily commercial, with a percentage of 7.63%.
+
+Sensitivity of Commercial Population Estimates are also implemented to test different thresholds. For example, when you define 'primarily commercial' as 40% of the space are commercial use, or 50%, 60%, and 70%.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -1401,9 +1438,186 @@ knitr::kable(
 ```
 
 ## Final Deliverable:Atlas of Communities Entry
-write entry for Welcomed by the New Colossus.
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+library(tidycensus)
+library(tidyverse)
+library(sf)
+library(scales)
 
-Write an overview and brief story about “X”-Americans, discussing where they live in NYC and where they can be found throughout the US. Your write up should include at least 4 numerical facts and two maps of your choosing. (These can be, but are not required to be, related to the EDA performed above.) Make sure to include relevant historical context as well. This should be at least 300 words, but you can use more if you have more information to add.
+chinese_tract <- get_acs(
+  state = "NY",
+  county = c("New York", "Kings", "Queens", "Bronx", "Richmond"),
+  geography = "tract",
+  variables = c(
+    chinese = "B02018_002"
+  ),
+  year = 2024,
+  survey = "acs5",
+  geometry = FALSE
+) |>
+  select(
+    GEOID,
+    NAME,
+    chinese_population = estimate,
+    chinese_moe = moe
+  )
+# 2. Total Chinese population across NYC
+nyc_chinese_total <- chinese_tract |>
+  summarise(
+    total_chinese = sum(chinese_population, na.rm = TRUE)
+  )
+```
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+
+library(tidycensus)
+library(tidyverse)
+library(sf)
+library(ggplot2)
+library(scales)
+
+# Download Chinese population estimates by census tract
+chinese_tract <- get_acs(
+  state = "NY",
+  county = c("New York", "Kings", "Queens", "Bronx", "Richmond"),
+  geography = "tract",
+  variables = c(
+    chinese = "B02018_002"
+  ),
+  year = 2024,
+  survey = "acs5",
+  geometry = FALSE
+) |>
+  select(GEOID, chinese_population = estimate)
+
+# Join Chinese population to NYC tract geometries
+nyc_chinese_map <- NYCtracts_DATA |>
+  left_join(chinese_tract, by = "GEOID") |>
+  mutate(
+    chinese_population = replace_na(
+      chinese_population, 0
+    )
+  ) |>
+  st_transform(2263)
+
+```
+
+Welcomed by the New Colussus
+
+Chinese immigration to the United States increased significantly during the nineteenth century, many people chased their American Dream during the California Gold RUsh and the construction of the Transcontinental Railroad. Chinese immigrants hope to escape their economic hardship and find more opportunities in the United States. Although there are many barriers such as language, culture, and discrimination, Chinese immigrants established their own communities commonly known as Chinatown. Now Chinese immigrants do not only reside in California, the communities have expanded their locations and created more Chinatowns over the States.
+
+New York City has become one of the most popular neighborhood for Chinese immigrants. The total number of Chinese immigrants residing in NYC is `r format(ny_chinese_population, scientific = FALSE)`, accounting for `r ny_chinese_pct_us`% of the total Chinese American residing in the US.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+# Create NYC Chinese population map
+ggplot(nyc_chinese_map) +
+  geom_sf(
+    aes(fill = chinese_population),
+    color = "white",
+    linewidth = 0.08
+  ) +
+  scale_fill_viridis_c(
+    option = "magma",
+    labels = comma,
+    name = "Chinese population"
+  ) +
+  labs(
+    title = "Chinese American Population Across NYC",
+    subtitle = "Chinese population by census tract, 2024 ACS 5-year estimates",
+    caption = paste(
+      "Source: U.S. Census Bureau, ACS 2024,",
+      "Table B02018_002"
+    )
+  ) +
+  theme_void() +
+  theme(
+    plot.title = element_text(
+      face = "bold", size = 15
+    ),
+    plot.subtitle = element_text(size = 10),
+    legend.position = "right"
+  )
+```
+
+The above map illustrates Chinese American Population Map of residential distribution across New York City's five boroughs. We could notice that large Chinese population resides in the lower east side of Manhattan, which is also commonly known as the Chinatown of New York City. Despite the Chinatown population concentration, it is also worth notice that large Chinese population can also be found in Queens, Brooklyn, and Staten Island. This map illustrates how the Chinese communities have expanded.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+
+
+library(ggplot2)
+library(sf)
+library(dplyr)
+library(scales)
+library(viridis)
+
+# Aggregate Chinese population from census tracts to NTAs
+
+nta_chinese <- chinese_tract |>
+  left_join(
+    tract_nta,
+    by = "GEOID"
+  ) |>
+  filter(!is.na(NTACode)) |>
+  group_by(NTACode, NTAName) |>
+  summarise(
+    chinese_population = sum(
+      chinese_population,
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  )
+
+# Join Chinese population to NTA geometry
+chinese_nta_map <- NYC_NTA |>
+  left_join(
+    nta_chinese,
+    by = c("NTACode", "NTAName")
+  ) |>
+  mutate(
+    chinese_population = replace_na(
+      chinese_population, 0
+    )
+  )
+
+# Map Chinese population by neighborhood
+ggplot(chinese_nta_map) +
+  geom_sf(
+    aes(fill = chinese_population),
+    color = "white",
+    linewidth = 0.1
+  ) +
+  scale_fill_viridis_c(
+    option = "magma",
+    labels = comma,
+    name = "Chinese population"
+  ) +
+  labs(
+    title = "Chinese American Population by NYC Neighborhood",
+    subtitle = "2024 ACS 5-year estimates",
+    caption = "Source: U.S. Census Bureau, ACS 2024, Table B02018_002"
+  ) +
+  theme_void() +
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      size = 15
+    ),
+    plot.subtitle = element_text(size = 10),
+    legend.position = "right"
+  )
+
+```
+
+The above map suggests Chinese American population by NYC neighborhoods. It shows which NYC neighborhoods have the largese Chinese population. From the map we can see a light yellow highlight in the center of this map, which is Flushing, Queens. Flushing has become especially an Chinese commercial center with various choices of local Chinese street food, Chinese cuisine restaurants and many more! Flushing is also well-known for its various bubble tea choices. Sunset Park of Brooklyn has also developed to be a prominent Chinese community neighborhood. It is also worth celebrating that in October 2026, unveiled by local officials and community leaders, a section of Bay Parkway between 85th and 86th Streets in Bensonhurst, Brooklyn, was co-named Canton Avenue.
+
+The metropolitan area outside NYC with the highest Chinese population share is `r top_metro_name`, where approximately `r round(top_metro_share, 2)`% of the population identifies as Chinese. You can also find Chinese communities concentrated in Hilo-Kailua, HI, San Jose-Sunnyvale-Santa Clara, CA, San Francisco-Oakland-Fremont, CA, and Kahului-Wailuku, HI.
 
 
 
