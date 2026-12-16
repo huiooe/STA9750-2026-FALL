@@ -1,0 +1,16 @@
+---
+title: "individual_report"
+format:
+  html:
+    mainfont: "Arial"
+    fontsize: "12px"
+    linestretch: 1.5
+    code-tools: true
+    toc: true
+    toc-depth: 3
+    embed-resources: true  
+  author: "Hui Gao"
+  date: "2026-12-17"
+  engine: knitr
+---
+
