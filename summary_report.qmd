@@ -67,15 +67,29 @@ These limitations affect our findings because we are comparing mobility from aro
 ::: {.callout-note appearance="simple" icon=false}
 **Are more selective colleges associated with higher mobility, or do less selective schools do just as well? Prestige may not be the only path up, though we can show association, not causation.**
 :::
-For the full analysis, see [Waseem's SQ1 report](https://isabelacarvajalr.github.io/STA9750-2026-FALL/individual_report.html)
+For the full analysis, see [Waseem's SQ1 report](https://waseemgazali55.github.io/STA9750-2026-FALL/individual_report.html)
 
 **Approach**
 
+We grouped 2,199 colleges from Chetty's Mobility Report Cards into five selectivity groups (elite, highly selective, selective, nonselective, and two-year) and compared their access (share of students from the bottom 20%), success (share of those students who reach the top 20%), and mobility rate. We checked the differences with bootstrap confidence intervals and a Kruskal-Wallis test, then repeated the check using current admission rates from College Scorecard.
+
 **Findings**
+
+Less selective colleges do just as well. Every four-year group has a mobility rate of about 1.9%, and the difference between them is not significant (p = 0.35). Elite colleges get about half of their low-income students into the top 20%, compared to 15% at nonselective colleges, but they enroll about four times fewer low-income students, so the two effects cancel out. Current admission rates show the same pattern.
+
+![Figure 1.2](<sq1 waseem.png>)
+
+**What it shows**
+
+As colleges get more selective, access falls and success rises by about the same amount, so the mobility rate stays at about 1.9% across every four-year group.
 
 **Meaning**
 
+Getting into a selective college is not the only path up. Broad-access colleges move just as many low-income students into the top 20% because they serve so many more of them.
+
 **Limitations**
+
+Chetty's mobility data covers students born in 1980–82, while admission rates are current. Most two-year colleges are open-admission, so they have no admission rate to compare.
 
 ## Cost {#sec-sq2}
 ::: {.callout-note appearance="simple" icon=false}
