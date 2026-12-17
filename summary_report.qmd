@@ -20,38 +20,22 @@ execute:
 # Introduction and Motivation
 For many low-income students, college is a bet on a better life. It can lift a family out of poverty, or leave them with debt they struggle to repay. Yet families often choose without knowing which colleges are worth it. Rankings like Chetty's Mobility Report Cards and Third Way's Economic Mobility Index show which colleges help students move up, but don't fully account for cost and debt.
 
-::: {.callout-important appearance="simple"}
-## Overarching Question
-Which colleges actually help low-income students move up the income ladder today, and is it worth it once you factor in cost and debt?
+::: {style="background: #1f3a5f; color: white; padding: 1.5em 2em; border-radius: 6px; margin-bottom: 1.5em;"}
+<span style="font-size: 0.8em; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.8;">Overarching Question</span>
+
+<span style="font-size: 1.3em;">Which colleges actually help low-income students move up the income ladder today, and is it worth it once you factor in cost and debt?</span>
 :::
 
-::: {layout-ncol=2}
+| | Sub-question | Why it matters | Lead |
+|:--|:--|:--|:--|
+| [SQ1](#sec-sq1) | Are more selective colleges associated with higher mobility, or do less selective schools do just as well? | Prestige may not be the only path up, though we can show association, not causation | Waseeem |
+| [SQ2](#sec-sq2) | How much do students from families earning \$0 to \$30k pay after aid, and are high-mobility colleges more affordable? | A path up only helps if students can afford it | Isabela |
+| [SQ3](#sec-sq3) | How large is low-income students' debt compared with their earnings after college? | Even an affordable college can leave unmanageable debt | Hui |
+| [SQ4](#sec-sq4) | Have high-mobility colleges kept enrolling low-income students? | Rankings reflect past cohorts, and access may have since narrowed | Jenny |
+| [SQ5](#sec-sq5) | Do low-income graduates of high-mobility colleges earn more than their peers at low-mobility colleges? | This tests whether rankings show up in paychecks | Jinxia |
+| [SQ6](#sec-sq6) | How do graduation rates differ between low-income and higher-income students? | Getting in is not enough if students don't finish | Carlos |
 
-::: {.callout-note title="SQ1 · Selectivity"}
-**Are more selective colleges associated with higher mobility, or do less selective schools do just as well? Prestige may not be the only path up, though we can show association, not causation.**
-:::
-
-::: {.callout-note title="SQ2 · Cost"}
-**How much do students from families earning $0 to $30k pay after aid, and are high-mobility colleges more affordable? A path up only helps if students can afford it.**
-:::
-
-::: {.callout-note title="SQ3 · Debt"}
-**How large is low-income students' debt compared with their earnings after college? Even an affordable college can leave unmanageable debt.**
-:::
-
-::: {.callout-note title="SQ4 · Access Over Time"}
-**Have high-mobility colleges kept enrolling low-income students? Rankings reflect past cohorts, and access may have since narrowed.**
-:::
-
-::: {.callout-note title="SQ5 · Earnings"}
-**Do low-income graduates of high-mobility colleges earn more than their peers at low-mobility colleges? This tests whether rankings show up in paychecks.**
-:::
-
-::: {.callout-note title="SQ6 · Graduation Rates"}
-**How do graduation rates differ between low-income and higher-income students? Getting in is not enough if students don't finish.**
-:::
-
-:::
+: Sub-questions and how they address the overarching question {#tbl-sqs}
 
 Together, these questions look beyond mobility rankings to show which colleges are worth it: those where low-income students can get in, afford it, graduate, and earn more. 
 
@@ -79,7 +63,7 @@ These limitations affect our findings because we are comparing mobility from aro
 
 # Findings from Specific Questions (SQs)
 
-## Selectivity
+## Selectivity {#sec-sq1}
 ::: {.callout-note appearance="simple" icon=false}
 **Are more selective colleges associated with higher mobility, or do less selective schools do just as well? Prestige may not be the only path up, though we can show association, not causation.**
 :::
@@ -93,7 +77,7 @@ For the full analysis, see [Waseem's SQ1 report](https://isabelacarvajalr.github
 
 **Limitations**
 
-## Cost
+## Cost {#sec-sq2}
 ::: {.callout-note appearance="simple" icon=false}
 **How much do students from low-income families earning $0-30k actually pay after aid? And are high-mobility colleges more affordable than others?**
 :::
@@ -124,7 +108,7 @@ The cost and the mobility of a college are not connected. A college can be good 
 
 The net price only covers first-time students who are full-time and receive aid, so transfer and part-time students are not taken into account. Also, Chetty’s data is reliable since it comes from tax records, but it covers people who went to college around 2000, so mobility today may be different. 
 
-## Debt
+## Debt {#sec-sq3}
 ::: {.callout-note appearance="simple" icon=false}
 **How large is low-income students’ debt compared with their earnings after college? Even an affordable college can leave unmanageable debt.**
 :::
@@ -155,7 +139,7 @@ The scatter plot shows a relatively positive relationship. Schools whose student
 
 The scatter plot compares schools, not individual students, and a school’s median earnings reflect who enrolls and which programs it offers as well as its price. 
 
-## Access Over Time
+## Access Over Time {#sec-sq4}
 ::: {.callout-note appearance="simple" icon=false}
 **Have high-mobility colleges kept enrolling low-income students?**
 :::
@@ -180,7 +164,7 @@ High-mobility colleges' share of low-income students fell by 2.7 points on avera
 
 Results are descriptive, not causal. High-mobility colleges started higher (17% vs. 9%), and adjustment only partly addresses this. Data ends with the 1991 cohort, and missing SAT and price data restrict the regression to mostly selective colleges.
 
-## Earnings
+## Earnings {#sec-sq5}
 ::: {.callout-note appearance="simple" icon=false}
 **Do low-income graduates of high-mobility colleges earn more than their peers at low-mobility colleges? This tests whether rankings show up in paychecks.**
 :::
@@ -208,7 +192,7 @@ High-mobility rankings do show up in real paychecks—and paired with comparable
 
 Scorecard earnings track federal financial aid recipients 10 years post-entry rather than Chetty’s exact age-30 tax cohort, and institutional medians mask major-specific wage differences.
 
-## Graduation
+## Graduation {#sec-sq6}
 ::: {.callout-note appearance="simple" icon=false}
 **To what extent do college graduation rates differ between low-income and higher-income students?**
 :::
