@@ -13,7 +13,7 @@ format:
     code-tools: true
     embed-resources: true
 execute:
-  echo: true
+  echo: false
   warning: false
   message: false
 ---
@@ -353,7 +353,7 @@ Each dot represents one school. The x-axis is the median earnings of the institu
 
 The scatter plot shows that debt and earnings rise together. it has showed a relatively positive relationship, which in other words that colleges with higher earnings tend to also have higher levels of student debt. Most dots sit below the 0.50 line. `r percent(mean(debt_ok$debt_to_earn <= 0.5), accuracy = 1)` of schools are under the 0.50 line, and `r percent(mean(debt_ok$debt_to_earn < 0.25), accuracy = 1)` are under the 0.25 line. The 0.50 line is where the `r percent(mean(debt_ok$debt_to_earn > 0.50), accuracy = 0.1)` tail begins.
 
-Higher earnings do not guarantee light burden, many for-profit and private schools reach the same earnings as public ones but with more debt, so they sit higher on the chart. At the same earnings, private non-profits schools carry about twice the debt of a public schools in the middle band. For-profit schools debts are only slightly above the public schools. The problem is more that their students earn less, and that some of their programs carries very high debt. 
+Many for-profit and private schools reach the same earnings as public ones but with more debt, so they sit higher on the chart. At the same earnings, private non-profits schools carry about twice the debt of a public schools in the middle band. For-profit schools debts are only slightly above the public schools. The problem is more that their students earn less, and that some of their programs carries very high debt. 
 
 ```{r}
 #| label: earnings-bands
@@ -609,12 +609,11 @@ ggplot(boot_results, aes(estimate, fct_rev(sector), colour = sector)) +
 3. **Debt is not the same as repayment:** I compared debt with earnings; I did not estimate payments. Income-driven plans and deferment change what people actually pay, so a high ratio is a warning sign, not a prediction of default.
 4. **Cohort Mismatch**: Compares 1980-82 tax Chetty with modern federal aid students
 
+## How this answers the overarching question
 ::: {.callout-important appearance="simple" icon=false}
 ## Overarching question
 **Which colleges actually help low-income students move up the income ladder today, and is it worth it once you factor in cost and debt?**
 :::
-## How this answers the overarching question
-
 The overarching question asks which colleges help low-income students move up, and whether it is worth it once cost and debt are counted. My step focuses on the debt part.
 
 It turns the price of college into the debt students actually take on and puts that debt in the same unit as the payoff (the `debt-to-earnings ratio`), which is a share of one year's earnings. A college with high earnings and a heavy debt can then be compared with a college with modest earnings and almost no debt on one scale.
