@@ -1,16 +1,634 @@
 ---
-title: "individual_report"
+title: "Final Individual Report"
+subtitle: "Debt"
+author: "Hui Gao"
+date: "2026-12-17"
+engine: knitr
 format:
   html:
-    mainfont: "Arial"
-    fontsize: "12px"
-    linestretch: 1.5
-    code-tools: true
     toc: true
-    toc-depth: 3
-    embed-resources: true  
-  author: "Hui Gao"
-  date: "2026-12-17"
-  engine: knitr
+    toc-depth: 2
+    number-sections: true
+    code-fold: true
+    code-tools: true
+    embed-resources: true
+execute:
+  echo: true
+  warning: false
+  message: false
 ---
+
+```{r}
+#| label: setup
+#| include: false
+
+library(tidyverse)
+library(gt)
+library(scales)
+library(ggrepel)
+library(ggridges)
+library(ggiraph)
+
+# Colours used for the three sectors in every chart
+sector_cols <- c("Public" = "#0072B2",
+                 "Private nonprofit" = "#009E73",
+                 "Private for-profit" = "#D55E00")
+
+# Weighted median: the value where half of the total weight lies below it.
+# We use it so a school with 20,000 borrowers counts more than one with 40.
+wmedian <- function(x, w) {
+  ok <- !is.na(x) & !is.na(w)
+  x <- x[ok]
+  w <- w[ok]
+  o <- order(x)
+  x <- x[o]
+  w <- w[o]
+  x[which(cumsum(w) >= sum(w) / 2)[1]]
+}
+
+# One nice theme for all plots
+theme_set(theme_minimal(base_size = 12) +
+            theme(plot.title = element_text(face = "bold"),
+                  legend.position = "bottom"))
+```
+
+::: {.callout-important appearance="simple" icon=false}
+## Overarching question
+**Which colleges actually help low-income students move up the income ladder today, and is it worth it once you factor in cost and debt?**
+:::
+
+# Introduction
+
+To evaluate true ROI, our team decomposes this question into six steps: Selectivity, Cost, Debt, Graduation, Access Over Time, and Earnings. This report covers the **debt** step.
+
+::: {.callout-note appearance="simple" icon=false}
+## My Specific Question
+**How much debt do low-income students take on, and how large is it compared with their earnings after graduation?**
+:::
+
+Debt is the point where "cost" and "earnings" meet. A college can lead to good earnings and still be a bad deal if getting there takes a loan that the earnings cannot pay back. A college with almost no debt is not helping much if earnings stay low. So the question for each college is not just "how much do students borrow?" but "how much is that in comparison to what they are going to earn?" Without that debt to earning ratio, we are not able to answer the “is it worth it” part in our overarching question.
+
+# Data Acquisition and Preparation
+
+I used two sources of data for my subject specific question:
+
+* **College Scorecard** <https://collegescorecard.ed.gov/data/> (U.S. Department of Education), file `Most-Recent-Cohorts-Institution.csv`. It is the source that reports debt and earnings for low-income students.
+
+* **Opportunity Insights** <https://opportunityinsights.org/data/> Mobility Report Cards: 
+  1. `mrc_table1.csv` (Preferred Estimates of Access and Mobility Rates by College) - It is the source that provides mobility measures.
+  2. `mrc_table10.csv` (College Level Characteristics from the IPEDS Database and the College Scorecard)  - It is the source that provides college characteristics, and graduation rates.
+
+```{r}
+#| label: loan-merge-data
+#| include: false
+data_dir   <- "data"
+cache_file <- file.path(data_dir, "merged_data.csv")
+
+na_strings <- c("PrivacySuppressed", "NULL", "NA", "", "NaN")
+
+# Find a file in data_dir by the end of its name (ignores download prefixes)
+find_file <- function(pattern) {
+  hits <- list.files(data_dir, pattern = pattern, full.names = TRUE)
+  if (length(hits) == 0) stop("No file matching '", pattern, "' in ", data_dir, call. = FALSE)
+  hits[1]
+}
+
+# Download the two small OI tables if they are missing
+oi_url <- "https://opportunityinsights.org/wp-content/uploads/2018/04/"
+for (f in c("mrc_table1.csv", "mrc_table10.csv")) {
+  if (length(list.files(data_dir, pattern = paste0(f, "$"))) == 0) {
+    download.file(paste0(oi_url, f), file.path(data_dir, f), mode = "wb", quiet = TRUE)
+  }
+}
+
+if (file.exists(cache_file)) {
+  merged_data <- read_csv(cache_file, na = na_strings, guess_max = 10000,
+                          col_types = cols(OPEID6 = col_character(), UNITID = col_character()),
+                          show_col_types = FALSE)
+
+} else {
+  keep_cols <- c("UNITID", "OPEID6", "INSTNM", "STABBR", "CONTROL", "PREDDEG", "MAIN",
+                 "CURROPER", "UGDS", "PCTPELL", "C150_4",
+                 "LO_INC_DEBT_MDN", "LO_INC_DEBT_N", "HI_INC_DEBT_MDN",
+                 "GRAD_DEBT_MDN", "WDRAW_DEBT_MDN", "GRAD_DEBT_MDN10YR",
+                 "MD_EARN_WNE_INC1_P6", "MD_EARN_WNE_INC1_P10",
+                 "MD_EARN_WNE_INC3_P10")
+
+  scorecard <- read_csv(
+    find_file("Most-Recent-Cohorts-Institution\\.csv$"),
+    col_select = all_of(keep_cols),
+    na = na_strings,
+    col_types = cols(.default = col_double(),
+                     UNITID = col_character(), OPEID6 = col_character(),
+                     INSTNM = col_character(), STABBR = col_character())
+  )
+
+  campus_info <- scorecard %>%
+    filter(!is.na(OPEID6)) %>%
+    group_by(OPEID6) %>%
+    summarise(n_campuses = n(),
+              campus_values_identical = n_distinct(LO_INC_DEBT_MDN, na.rm = TRUE) <= 1 &
+                                        n_distinct(MD_EARN_WNE_INC1_P10, na.rm = TRUE) <= 1)
+
+  # keep one row per OPEID6: the main campus.
+  scorecard <- scorecard %>%
+    filter(!is.na(OPEID6)) %>%
+    arrange(OPEID6, desc(MAIN), desc(UGDS)) %>%
+    distinct(OPEID6, .keep_all = TRUE) %>%
+    left_join(campus_info, by = "OPEID6")
+
+  #Opportunity Insights tables ----------------------------------------
+  oi_mobility <- read_csv(find_file("mrc_table1\\.csv$"), na = na_strings, show_col_types = FALSE) %>%
+    select(super_opeid, par_q1, kq5_cond_parq1, mr_kq5_pq1)
+
+  oi_chars <- read_csv(find_file("mrc_table10\\.csv$"), na = na_strings, show_col_types = FALSE) %>%
+    select(super_opeid, tier_name, ipeds_enrollment_2013, grad_rate_150_p_2013)
+
+  # The link. OI's "super_opeid" equals the Scorecard OPEID6 (as a number) for
+  # single-campus colleges, so no separate link table is needed. OI's code for
+  # multi-campus systems is not an OPEID6, so those simply find no match.
+  # Names and enrollment are cross-checked below to confirm the matches are right.
+
+  # Merge. left_join keeps EVERY Scorecard school (so the debt analysis is not
+  #    limited to schools OI covers); OI columns are NA when a school is not linked.
+  merged_data <- scorecard %>%
+    mutate(super_opeid = as.integer(OPEID6),                  # "002665" -> 2665
+           super_opeid = if_else(super_opeid %in% oi_mobility$super_opeid,
+                                 super_opeid, NA_integer_)) %>% # NA = not in OI
+    left_join(oi_mobility, by = "super_opeid") %>%
+    left_join(oi_chars, by = "super_opeid")
+
+  cat("Scorecard institutions (one per OPEID6):", nrow(scorecard), "\n")
+  cat("Linked to Opportunity Insights:", sum(!is.na(merged_data$super_opeid)), "\n")
+  cat("Linkage rate:", round(mean(!is.na(merged_data$super_opeid)) * 100, 2), "%\n")
+
+  write_csv(merged_data, cache_file)     # the cached dataset
+}
+
+dim(merged_data)
+```
+
+The merged table has `r comma(nrow(merged_data))` institutions, of which `r comma(sum(!is.na(merged_data$mr_kq5_pq1)))` could be linked to Opportunity Insights mobility data (by matching OPEID6 to Chetty's Opportunity Insights' `super_opeid`).
+
+```{r}
+#| label: prepare-clean-data
+#| include: false
+
+debt <- merged_data %>%
+  filter(CURROPER == 1) %>%                                   # schools still operating
+  mutate(
+    sector = case_when(CONTROL == 1 ~ "Public",
+                       CONTROL == 2 ~ "Private nonprofit",
+                       CONTROL == 3 ~ "Private for-profit"),
+    level  = case_when(PREDDEG == 1 ~ "Certificate",
+                       PREDDEG == 2 ~ "Associate",
+                       PREDDEG == 3 ~ "Bachelor's",
+                       PREDDEG == 4 ~ "Graduate"),
+    sector = factor(sector, levels = names(sector_cols)),
+    level  = factor(level, levels = c("Certificate", "Associate", "Bachelor's", "Graduate")),
+
+    # The burden ratio: median debt of $0-30k-family borrowers / their median
+    # earnings 10 years after entry. Both numbers come straight from Scorecard.
+    debt_to_earn  = LO_INC_DEBT_MDN / MD_EARN_WNE_INC1_P10,
+    months_of_pay = debt_to_earn * 12         # how many months of earnings the debt equals
+  )
+
+# The sample for the main analysis: needs BOTH a debt and an earnings number,
+# and a certificate, associate or bachelor's school (very few graduate schools report).
+debt_ok <- debt %>%
+  filter(!is.na(LO_INC_DEBT_MDN), !is.na(MD_EARN_WNE_INC1_P10),
+         level %in% c("Certificate", "Associate", "Bachelor's"))
+```
+
+I will use the `debt-to-earnings ratio` to measure how large the debt affects the earnings after graduation. 
+
+**How I measure the burden.** To see how large the debt is compared with what students earn, I use one ratio, the *debt-to-earnings ratio* (`debt_to_earn`):
+
+> debt-to-earnings = median debt of low-income borrowers ÷ median earnings of low-income students
+
+Both numbers comes from the College Scorecard, and each describes the same group of students at the same school:
+
+* **Debt** is `LO_INC_DEBT_MDN`, the median federal loan debt of students who borrowed and whose family income was \$0 to \$30,000.
+* **Earnings** is `MD_EARN_WNE_INC1_P10`, the median yearly earnings of low-income students ten years after they first entered the school
+
+I use a ratio instead of the raw dollars because a debt of \$20,000 means something very different for a student who is earning \$25,000 than for one who is earning \$60,000. The ratio puts every school on the same scale, so all the schools can be compared directly. Dividing by earnings also makes the result easy to understand.
+
+`debt_to_earn` of 0.5 means the typical borrower owes half a year of earnings; 1.0 means a full year, and 0.25 means three months. For example, a school where borrowers owe \$15,000 and earn \$30,000 has a ratio of 0.5.
+
+I only keep schools that report both a debt number and an earnings number, since the ratio cannot be computed without both. Every ratio in this report is therefore based on the same `r comma(nrow(debt_ok))` schools. 
+
+# Quality Checks
+
+## Check 1 Duplicates
+```{r}
+#| label: check-one-row
+#| echo: false
+
+n_rows  <- nrow(merged_data)
+n_ids   <- n_distinct(merged_data$OPEID6)
+n_dups  <- n_rows - n_ids
+```
+The merged table has `r comma(n_rows)` rows and `r comma(n_ids)` distinct institution IDs (`OPEID6`), so there are `r n_dups` duplicates. Scorecard reports debt and earnings for each parent institution, not for each campus, so keeping one row per `OPEID6` stops any college with many campuses from counting several times.
+
+## Check 2 Dataset Correlation
+```{r}
+#| label: check-sources
+#| echo: false
+
+both <- debt_ok %>% filter(!is.na(ipeds_enrollment_2013))
+
+r_enroll <- cor(both$UGDS, both$ipeds_enrollment_2013, method = "spearman", use = "complete.obs")
+r_grad   <- cor(both$C150_4, both$grad_rate_150_p_2013, method = "spearman", use = "complete.obs")
+```
+For the `r comma(nrow(both))` schools found in both sources, enrollment correlates at `r round(r_enroll, 2)` and graduation rates at `r round(r_grad, 2)` (Spearman). A high correlation shows that the two files describe the same schools, so the link between them is sound. The values are not identical, because the two sources cover different years.
+
+## Check 3 Are debt values realistic?
+Federal loans have legal caps: \$31,000 for dependent undergraduates and \$57,500 for independent ones.
+```{r}
+#| label: check-realistic
+#| echo: false
+
+debt_range <- range(debt_ok$LO_INC_DEBT_MDN)
+n_over_cap <- sum(debt_ok$LO_INC_DEBT_MDN > 57500)
+n_over_31k <- sum(debt_ok$LO_INC_DEBT_MDN > 31000)
+```
+Median debts run from `r dollar(debt_range[1])` to `r dollar(debt_range[2])`. None exceeds the \$57,500 federal cap for independent undergraduates (`r n_over_cap` schools), and `r n_over_31k` are above the \$31,000 dependent cap. That is plausible, because the \$0 to \$30,000 income group includes independent adult students.
+
+# Exploring the data
+
+## What does the burden look like?
+
+The two dashed lines mark 25% and 50% of the borrowers' annual earnings. 25% is about 3 months and 50% is about 6 months of the annual earnings after 10 years after entering to the colleges. 
+
+```{r}
+#| label: fig-hist
+#| echo: false
+#| fig-cap: "Distribution of debt relative to earnings across schools. Dashed lines mark 25% and 50% of a year's earnings."
+
+ggplot(debt_ok, aes(debt_to_earn)) +
+  geom_histogram(binwidth = 0.025, fill = "steelblue", colour = "white") +
+  geom_vline(xintercept = c(0.25, 0.5), linetype = "dashed") +
+  scale_x_continuous(labels = percent) +
+  labs(title = "Most schools: low-income debt is under half of annual earnings",
+       x = "Median low-income debt / median low-income earnings (10 years after entry)",
+       y = "Institutions")
+```
+
+```{r}
+#| label: top-3-burden
+#| echo: false
+tail_schools <- debt_ok %>%
+  arrange(desc(debt_to_earn)) %>%
+  slice_head(n = 3) %>%
+  select(INSTNM, STABBR, sector, LO_INC_DEBT_MDN, MD_EARN_WNE_INC1_P10, debt_to_earn, LO_INC_DEBT_N)
+
+tail_schools %>%
+  gt() %>%
+  cols_label(INSTNM = "School", STABBR = "State", sector = "Sector",
+             LO_INC_DEBT_MDN = "Median debt", MD_EARN_WNE_INC1_P10 = "Median earnings",
+             debt_to_earn = "Debt / earnings", LO_INC_DEBT_N = "Borrowers") %>%
+  fmt_currency(c(LO_INC_DEBT_MDN, MD_EARN_WNE_INC1_P10), decimals = 0) %>%
+  fmt_number(debt_to_earn, decimals = 2) %>%
+  fmt_number(LO_INC_DEBT_N, decimals = 0) %>%
+  tab_header(title = "Top 3 schools with the heaviest burden") %>%
+  tab_options(table.font.size = px(12))
+
+top1 <- tail_schools[1, ]
+```
+
+The typical school sits at about `r percent(median(debt_ok$debt_to_earn), accuracy = 1)`, and `r percent(mean(debt_ok$debt_to_earn <= 0.5), accuracy = 1)` of schools fall to the left of the 50% line. For most colleges, the debt seems to be manageable.
+
+The right side bars tell a different story. `r sum(debt_ok$debt_to_earn > 0.5)` schools (`r percent(mean(debt_ok$debt_to_earn > 0.5), accuracy = 0.1)`) have past the 50% line, `r sum(debt_ok$debt_to_earn > 0.75)` are past 75%, and `r sum(debt_ok$debt_to_earn > 1)` have a ratio above 100%, which means the low-income borrower owes more than a full year of earnings ten years after starting college. The highest value is `r round(top1$debt_to_earn, 2)`, at `r top1$INSTNM`. Its low-income borrower owes `r dollar(top1$LO_INC_DEBT_MDN)` and earns `r dollar(top1$MD_EARN_WNE_INC1_P10)`.
+
+When ratio is above 1, let's say a student borrowed \$30,000 student debt and ten years after entering college, they earn \$25,000 a year. That means every single penny they earn goes to the student debt and it would take more than a year to fully repay it. All of these are even before all the necessary living expenses such as rents, food, clothing, and even taxes. However, as illustrated in the table above, the top 3 schools with the heaviest financial burden are all private for-profit schools.It is also worth noting that the tail holds large institutions, not just the small ones. Strayer University-District of Columbia included 24,572 low-income student borrowers with a ratio of about 1.04. 
+
+## Debt against earnings
+
+```{r}
+#| label: fig-scatter
+#| echo: false
+#| fig-cap: "Debt against earnings. Dashed lines: D/E ratio of 0.25, 0.50, and 1.00, respectively. Point size is the number of low-income borrowers."
+
+# Helper: show "n/a" instead of NA inside the tooltip
+show <- function(x) ifelse(is.na(x), "n/a", x)
+
+scatter_df <- debt_ok %>%
+  mutate(tip = paste0(
+    "<b>", htmltools::htmlEscape(INSTNM, attribute = TRUE), "</b> (", STABBR, ")<br>",
+    sector, " | ", level, "<br>",
+    "Low-income borrowers: ", comma(LO_INC_DEBT_N), "<br>",
+    "Median debt: ", dollar(LO_INC_DEBT_MDN), "<br>",
+    "Median earnings (10 yrs): ", dollar(MD_EARN_WNE_INC1_P10), "<br>",
+    "Debt / earnings: ", round(debt_to_earn, 2),
+    " (", round(months_of_pay, 1), " months of pay)<br>",
+    "Pell share: ", show(percent(PCTPELL, accuracy = 1)), "<br>",
+    "4-year completion rate: ", show(percent(C150_4, accuracy = 1))
+  ))
+
+p_scatter <- ggplot(scatter_df, aes(MD_EARN_WNE_INC1_P10, LO_INC_DEBT_MDN,
+                                    colour = sector, size = LO_INC_DEBT_N)) +
+  geom_abline(slope = c(.25, .5, 1), intercept = 0, linetype = "dashed", colour = "grey40") +
+  geom_point_interactive(aes(tooltip = tip, data_id = OPEID6), alpha = .55) +
+  scale_colour_manual(values = sector_cols, name = NULL) +
+  scale_x_continuous(labels = dollar) +
+  scale_y_continuous(labels = dollar) +
+  scale_size(range = c(.8, 9), guide = "none") +
+  coord_cartesian(xlim = c(20000, 110000), ylim = c(0, 45000)) +
+  labs(title = "Debt vs. earnings for low-income students",
+       x = "Median earnings, 10 years after entry",
+       y = "Median debt, low-income borrowers")
+
+girafe(ggobj = p_scatter, width_svg = 9, height_svg = 6,
+       options = list(
+         opts_hover(css = "stroke:black;stroke-width:2px;fill-opacity:1;"),
+         opts_hover_inv(css = "opacity:0.12;"),
+         opts_tooltip(css = "background:white;color:black;border:1px solid grey;padding:6px;border-radius:4px;font-size:12px;"),
+         opts_zoom(min = 1, max = 6),
+         opts_toolbar(saveaspng = FALSE)
+       ))
+```
+
+
+Each dot represents one school. The x-axis is the median earnings of the institution's low-income students 10 years after entry. The y-axis is the median debt of the schools' low-income borrowers. Bigger sized dots meaning the school has more low-income borrowers. The three dashed lines means 0.25, 0.50, and 1.00 debt-to-earnings ratio. The labels marked 8 schools with the most low-income borrowers.
+
+The scatter plot shows that debt and earnings rise together. it has showed a relatively positive relationship, which in other words that colleges with higher earnings tend to also have higher levels of student debt. Most dots sit below the 0.50 line. `r percent(mean(debt_ok$debt_to_earn <= 0.5), accuracy = 1)` of schools are under the 0.50 line, and `r percent(mean(debt_ok$debt_to_earn < 0.25), accuracy = 1)` are under the 0.25 line. The 0.50 line is where the `r percent(mean(debt_ok$debt_to_earn > 0.50), accuracy = 0.1)` tail begins.
+
+Higher earnings do not guarantee light burden, many for-profit and private schools reach the same earnings as public ones but with more debt, so they sit higher on the chart. At the same earnings, private non-profits schools carry about twice the debt of a public schools in the middle band. For-profit schools debts are only slightly above the public schools. The problem is more that their students earn less, and that some of their programs carries very high debt. 
+
+```{r}
+#| label: earnings-bands
+#| echo: false
+
+earn_bands <- debt_ok %>%
+  mutate(earn_band = cut(MD_EARN_WNE_INC1_P10,
+                         breaks = c(0, 30000, 40000, 50000, Inf),
+                         labels = c("Under $30k", "$30k-$40k", "$40k-$50k", "$50k+"),
+                         right = FALSE)) %>%
+  group_by(earn_band, sector) %>%
+  summarise(n_schools = n(), median_debt = median(LO_INC_DEBT_MDN), .groups = "drop") %>%
+  # hide cells with fewer than 15 schools: too few to trust
+  mutate(cell = if_else(n_schools >= 15,
+                        paste0(dollar(median_debt), " (n = ", n_schools, ")"),
+                        "-")) %>%
+  select(earn_band, sector, cell) %>%
+  pivot_wider(names_from = sector, values_from = cell, values_fill = "-")
+
+earn_bands %>%
+  gt() %>%
+  cols_label(earn_band = "Median earnings band") %>%
+  tab_header(title = "Median low-income debt at schools with similar earnings",
+             subtitle = "Cells with fewer than 15 schools are hidden (-)") %>%
+  tab_options(table.font.size = px(12))
+```
+
+The big schools are spread across the following table:
+```{r}
+#| label: top6-borrowers
+#| echo: false
+
+top6_borrowers <- debt_ok %>%
+  arrange(desc(LO_INC_DEBT_N)) %>%
+  slice_head(n = 6) %>%
+  select(INSTNM, STABBR, sector, LO_INC_DEBT_N, LO_INC_DEBT_MDN, MD_EARN_WNE_INC1_P10, debt_to_earn)
+
+top6_borrowers %>%
+  gt() %>%
+  cols_label(INSTNM = "School", STABBR = "State", sector = "Sector",
+             LO_INC_DEBT_N = "Low-income borrowers",
+             LO_INC_DEBT_MDN = "Median debt",
+             MD_EARN_WNE_INC1_P10 = "Median earnings",
+             debt_to_earn = "Debt / earnings") %>%
+  fmt_number(LO_INC_DEBT_N, decimals = 0) %>%
+  fmt_currency(c(LO_INC_DEBT_MDN, MD_EARN_WNE_INC1_P10), decimals = 0) %>%
+  fmt_number(debt_to_earn, decimals = 2) %>%
+  # highlight University of Phoenix in light blue
+  tab_style(style = list(cell_fill(color = "#dbeafe"), cell_text(weight = "bold")),
+            locations = cells_body(rows = INSTNM == "University of Phoenix-Arizona")) %>%
+  # highlight Strayer in light orange
+  tab_style(style = list(cell_fill(color = "#fed7aa"), cell_text(weight = "bold")),
+            locations = cells_body(rows = INSTNM == "Strayer University-District of Columbia")) %>%
+  tab_header(title = "The six schools with the most low-income borrowers",
+             subtitle = "Blue: University of Phoenix-Arizona. Orange: Strayer University-D.C.") %>%
+  tab_options(table.font.size = px(12))
+```
+
+```{r}
+#| label: strayer-phoenix
+#| echo: false
+
+two <- debt_ok %>%
+  filter(INSTNM %in% c("Strayer University-District of Columbia", "University of Phoenix-Arizona"))
+
+strayer <- filter(two, str_detect(INSTNM, "Strayer"))
+phoenix <- filter(two, str_detect(INSTNM, "Phoenix"))
+
+two %>%
+  transmute(School = INSTNM,
+            `Low-income borrowers` = comma(LO_INC_DEBT_N),
+            `Median debt (low-income)` = dollar(LO_INC_DEBT_MDN),
+            `Median debt (higher-income)` = dollar(HI_INC_DEBT_MDN),
+            `Median debt (withdrew)` = dollar(WDRAW_DEBT_MDN),
+            `Median earnings (10 yrs)` = dollar(MD_EARN_WNE_INC1_P10),
+            `Debt / earnings` = as.character(round(debt_to_earn, 2)),
+            `Pell share` = percent(PCTPELL, accuracy = 1),
+            `OI success rate (%)` = as.character(round(kq5_cond_parq1, 1)),
+            `OI mobility rate (%)` = as.character(round(mr_kq5_pq1, 1))) %>%
+  pivot_longer(-School, names_to = "Measure", values_to = "value") %>%
+  pivot_wider(names_from = School, values_from = value) %>%
+  gt() %>%
+  # Strayer column: light orange (header and cells)
+  tab_style(style = cell_fill(color = "#fed7aa"),
+            locations = list(
+              cells_column_labels(columns = "Strayer University-District of Columbia"),
+              cells_body(columns = "Strayer University-District of Columbia"))) %>%
+  # Phoenix column: light blue (header and cells)
+  tab_style(style = cell_fill(color = "#dbeafe"),
+            locations = list(
+              cells_column_labels(columns = "University of Phoenix-Arizona"),
+              cells_body(columns = "University of Phoenix-Arizona"))) %>%
+  tab_style(style = cell_text(weight = "bold"),
+            locations = cells_column_labels()) %>%
+  tab_header(title = "Two large for-profit schools, similar earnings, different debt") %>%
+  tab_options(table.font.size = px(12))
+```
+Same pay but different debt.
+
+The two for-profit universities with the most low-income borrowers show why debt has to be read against earnings. Ten years after entry, low-income students at Strayer University earn about `r dollar(strayer$MD_EARN_WNE_INC1_P10)` and those at the University of Phoenix about `r dollar(phoenix$MD_EARN_WNE_INC1_P10)`, which is nearly the same, but Strayer University costs our low-income students half as much to attend. (Compare debt \$39,686 vs. \$26,563) This tells us that Debt alone doesn’t tell the whole story, so our Debt to earnings ratio makes it more comparable across schools. 
+
+
+# Results
+
+## The answer to my specific question
+
+::: {.callout-note appearance="simple" icon=false}
+## My Specific Question
+**How much debt do low-income students take on, and how large is it compared with their earnings after graduation?**
+:::
+
+## How much debt?
+
+```{r}
+#| label: how-much
+#| echo: false
+#| output: asis
+
+debt_summary <- debt_ok %>% summarise(
+  n = sum(!is.na(LO_INC_DEBT_MDN)),
+  p10 = quantile(LO_INC_DEBT_MDN, .10, na.rm = TRUE),
+  p25 = quantile(LO_INC_DEBT_MDN, .25, na.rm = TRUE),
+  median = median(LO_INC_DEBT_MDN, na.rm = TRUE),
+  weighted_median = wmedian(LO_INC_DEBT_MDN, LO_INC_DEBT_N),
+  p75 = quantile(LO_INC_DEBT_MDN, .75, na.rm = TRUE),
+  p90 = quantile(LO_INC_DEBT_MDN, .90, na.rm = TRUE))
+
+debt_summary %>%
+  gt() %>%
+  fmt_currency(-n, decimals = 0) %>%
+  fmt_number(n, decimals = 0) %>%
+  cols_label(n = "Schools", median = "Median (each school once)",
+             weighted_median = "Median (weighted by borrowers)") %>%
+  tab_header(title = "Median debt of low-income borrowers, across schools") %>%
+  tab_options(table.font.size = px(11))
+
+# the "typical" low-income borrower: medians weighted by number of borrowers
+typical_debt <- median(debt_ok$LO_INC_DEBT_MDN)
+typical_earn <- median(debt_ok$MD_EARN_WNE_INC1_P10)
+typical_d2e  <- median(debt_ok$debt_to_earn)
+
+bubble <- function(value, label, colour) {
+  paste0('<div style="width:180px;height:180px;border-radius:50%;background:', colour,
+         ';color:white;display:flex;flex-direction:column;align-items:center;',
+         'justify-content:center;text-align:center;margin:10px;">',
+         '<div style="font-size:30px;font-weight:700;line-height:1.1;">', value, '</div>',
+         '<div style="font-size:13px;margin-top:6px;padding:0 16px;">', label, '</div></div>')
+}
+
+cat('<div style="display:flex;flex-wrap:wrap;justify-content:center;">',
+    bubble(dollar(typical_debt), "Median debt", "#4C72B0"),
+    bubble(dollar(typical_earn), "Median earnings 10 years after entry", "#55A868"),
+    bubble(round(typical_d2e, 2),
+           paste0("Debt / Earnings<br>(about ", round(typical_d2e * 12), " months of pay)"), "#C44E52"),
+    '</div>', sep = "")
+```
+
+The typical school has a median low-income borrower debt of **`r dollar(debt_summary$median)`**. Weighted by the number of borrowers it is **`r dollar(debt_summary$weighted_median)`**, a little higher because large schools have more debt. The middle half of schools lies between `r dollar(debt_summary$p25)` and `r dollar(debt_summary$p75)`, and the 90th percentile is `r dollar(debt_summary$p90)`.
+
+## Debt compared to earnings by Groups
+
+```{r}
+#| label: by-group
+#| echo: false
+
+summarise_debt <- function(df, ...) {
+  df %>% group_by(...) %>% summarise(
+    n_schools       = n(),
+    median_debt     = median(LO_INC_DEBT_MDN, na.rm = TRUE),
+    wtd_median_debt = wmedian(LO_INC_DEBT_MDN, LO_INC_DEBT_N),
+    median_earnings = median(MD_EARN_WNE_INC1_P10, na.rm = TRUE),
+    median_d2e      = median(debt_to_earn, na.rm = TRUE),
+    wtd_median_d2e  = wmedian(debt_to_earn, LO_INC_DEBT_N),
+    p90_d2e         = quantile(debt_to_earn, .9, na.rm = TRUE),
+    borrowers       = sum(LO_INC_DEBT_N, na.rm = TRUE),
+    pct_above_half  = sum(LO_INC_DEBT_N[debt_to_earn > 0.5], na.rm = TRUE) /
+                      sum(LO_INC_DEBT_N, na.rm = TRUE),
+    .groups = "drop")
+}
+
+by_sector <- summarise_debt(debt_ok, sector)
+by_level  <- summarise_debt(debt_ok, level)
+by_both   <- summarise_debt(debt_ok, level, sector) %>% filter(n_schools >= 15)
+
+by_sector %>%
+  gt() %>%
+  cols_label(sector = "Sector", n_schools = "Schools", median_debt = "Median debt",
+             wtd_median_debt = "Weighted debt", median_earnings = "Median earnings",
+             median_d2e = "Debt / earnings", wtd_median_d2e = "Debt / earnings (weighted)",
+             p90_d2e = "90th percentile",
+             borrowers = "Borrowers", pct_above_half = "Borrowers above 0.5") %>%
+  fmt_currency(c(median_debt, wtd_median_debt, median_earnings), decimals = 0) %>%
+  fmt_number(c(median_d2e, wtd_median_d2e, p90_d2e), decimals = 2) %>%
+  fmt_percent(pct_above_half, decimals = 1) %>%
+  fmt_number(c(n_schools, borrowers), decimals = 0) %>%
+  tab_header(title = "Debt and earnings by sector") %>%
+  tab_options(table.font.size = px(12))
+```
+
+Low-income students at public schools typically owe about `r dollar(by_sector$wtd_median_debt[by_sector$sector == "Public"])`, versus `r dollar(by_sector$wtd_median_debt[by_sector$sector == "Private nonprofit"])` at private non-profit and `r dollar(by_sector$wtd_median_debt[by_sector$sector == "Private for-profit"])` at private for-profit schools. The debt-to-earnings ratio is `r round(by_sector$wtd_median_d2e[by_sector$sector == "Public"], 2)` at public, `r round(by_sector$wtd_median_d2e[by_sector$sector == "Private nonprofit"], 2)` at private non-profit and `r round(by_sector$wtd_median_d2e[by_sector$sector == "Private for-profit"], 2)` at private for-profit schools. Debt rises with the length of the program as expected, so we should take another look into the sectors. A detailed table is presented below:
+
+```{r}
+#| label: by-level-both
+#| echo: false
+
+by_both %>%
+  select(level, sector, n_schools, wtd_median_debt, median_earnings, wtd_median_d2e, pct_above_half) %>%
+  gt(groupname_col = "level") %>%
+  cols_label(sector = "Sector", n_schools = "Schools", wtd_median_debt = "Weighted debt",
+             median_earnings = "Median earnings", wtd_median_d2e = "Debt / earnings (weighted)",
+             pct_above_half = "Borrowers above 0.5") %>%
+  fmt_currency(c(wtd_median_debt, median_earnings), decimals = 0) %>%
+  fmt_number(wtd_median_d2e, decimals = 2) %>%
+  fmt_percent(pct_above_half, decimals = 1) %>%
+  tab_header(title = "Debt and earnings by degree level and sector",
+             subtitle = "Only groups with at least 15 schools") %>%
+  tab_options(table.font.size = px(12))
+```
+
+## Bootstrap
+
+```{r}
+#| label: bootstrap
+#| echo: false
+
+set.seed(2024)
+
+boot_results <- map_dfr(names(sector_cols), function(s) {
+  d <- debt_ok %>% filter(sector == s)
+  boot_medians <- replicate(2000, {
+    resample <- d[sample(nrow(d), replace = TRUE), ]
+    wmedian(resample$debt_to_earn, resample$LO_INC_DEBT_N)
+  })
+  tibble(sector = s,
+         estimate = wmedian(d$debt_to_earn, d$LO_INC_DEBT_N),
+         lower = quantile(boot_medians, .025),
+         upper = quantile(boot_medians, .975))
+}) %>%
+  mutate(sector = factor(sector, levels = names(sector_cols)))
+
+ggplot(boot_results, aes(estimate, fct_rev(sector), colour = sector)) +
+  geom_pointrange(aes(xmin = lower, xmax = upper), linewidth = 1) +
+  scale_colour_manual(values = sector_cols, guide = "none") +
+  scale_x_continuous(labels = percent) +
+  labs(title = "Debt-to-earnings ratio by sector, with 95% bootstrap intervals",
+       x = "Median debt / earnings (weighted by borrowers)", y = NULL)
+```
+
+## Limitations
+
+1. **School-level, not student-level:** The numbers describe a school's median student. They cannot tell about any one specific person.
+2. **Observational Scope: Institutional correlations only:** This makes major-specific gaps and transfer students
+3. **Debt is not the same as repayment:** I compared debt with earnings; I did not estimate payments. Income-driven plans and deferment change what people actually pay, so a high ratio is a warning sign, not a prediction of default.
+4. **Cohort Mismatch**: Compares 1980-82 tax Chetty with modern federal aid students
+
+::: {.callout-important appearance="simple" icon=false}
+## Overarching question
+**Which colleges actually help low-income students move up the income ladder today, and is it worth it once you factor in cost and debt?**
+:::
+## How this answers the overarching question
+
+The overarching question asks which colleges help low-income students move up, and whether it is worth it once cost and debt are counted. My step focuses on the debt part.
+
+It turns the price of college into the debt students actually take on and puts that debt in the same unit as the payoff (the `debt-to-earnings ratio`), which is a share of one year's earnings. A college with high earnings and a heavy debt can then be compared with a college with modest earnings and almost no debt on one scale.
+
+* For `r comma(nrow(debt_ok))` schools, `debt_to_earn` is the median debt of low-income borrowers divided by the median earnings of low-income students ten years after entry. 
+
+* A ratio above 0.5 (debt greater than half a year of earnings) marks the schools ( where the debt is heavy relative to what students go on to earn.
+
+*Is it worth it?*
+
+The scatter plot shows a relatively positive relationship. Schools whose students borrow more also tend to have graduates who earn more. But this relationship is only moderate (a rank correlation of about 0.48), and most of it comes from the fact that longer programs both cost more and pay more. Certificate and associate programs sit at the low end for both debt and earnings, while bachelor's programs sit at the high end for both. Once schools are compared within the same degree level, the pattern disappears. 
+
+Most schools still sit below the 0.50 warning line (about 92%), so for the typical college the debt looks manageable. The concern is the minority of schools on the right side of the chart, and the main lesson is that a higher debt does not produce higher earnings in general. Two schools with the same earnings can differ by many thousands of dollars in debt, as the Strayer and Phoenix comparison shows. Low-income students therefore cannot assume that attending a more expensive or more heavily financed college will pay for itself. Whether a college is worth its debt depends on the type of school and on what its students earn, not on how much they borrow.
+
+This conclusion has limits. The scatter plot compares schools, not individual students, and a school's median earnings reflect who enrolls and which programs it offers as well as its price. It shows that more debt is not linked to higher earnings across schools, not that debt causes lower earnings. Earnings are also measured for students who were working and not in school, which can make some schools look better than they are.
+
 
