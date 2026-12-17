@@ -21,7 +21,7 @@ execute:
 For many low-income students, college is a bet on a better life. It can lift a family out of poverty, or leave them with debt they struggle to repay. Yet families often choose without knowing which colleges are worth it. Rankings like Chetty's Mobility Report Cards and Third Way's Economic Mobility Index show which colleges help students move up, but don't fully account for cost and debt.
 
 ::: {.callout-important appearance="simple"}
-## So we ask (Overarching Question):
+## Overarching Question
 Which colleges actually help low-income students move up the income ladder today, and is it worth it once you factor in cost and debt?
 :::
 
@@ -112,6 +112,10 @@ What really changes the price is whether the college is public or private. Low-i
 
 ![Figure 1.2](<sq2 isabela.png>)
 
+**What it shows** 
+
+In the bar chart you can see the average net price after aid for families earning $0-30k are very similar in low mobility, middle, and high mobility.
+
 **Meaning**
 
 The cost and the mobility of a college are not connected. A college can be good at helping low-income students move up and still not be a cheaper college. High-mobility colleges are not charging low-income students more, so when they join the workforce and get higher earnings, they won't be affected by a more expensive education cost.
@@ -121,6 +125,36 @@ The cost and the mobility of a college are not connected. A college can be good 
 The net price only covers first-time students who are full-time and receive aid, so transfer and part-time students are not taken into account. Also, Chetty’s data is reliable since it comes from tax records, but it covers people who went to college around 2000, so mobility today may be different. 
 
 ## Debt
+::: {.callout-note appearance="simple" icon=false}
+**How large is low-income students’ debt compared with their earnings after college? Even an affordable college can leave unmanageable debt.**
+:::
+For the full analysis, see [Hui's SQ3 report](https://huiooe.github.io/STA9750-2026-FALL/individual_report.html)
+
+**Approach**
+
+To see how large the debt is compared with what students earn,the `debt-to-earnings ratio` is used:
+
+> debt-to-earnings = median debt of low-income borrowers ÷ median earnings of low-income students
+
+The numbers each describes the same group of students at the same school:
+
+* **Debt** is `LO_INC_DEBT_MDN`, the median federal loan debt of students who borrowed and whose family income was \$0 to \$30,000.
+* **Earnings** is `MD_EARN_WNE_INC1_P10`, the median yearly earnings of low-income students ten years after they first entered the school
+
+**Findings** 
+
+The typical school has a median low-income borrower debt of \$14,912.50. Median earnings 10 years after college entry is \$47,012.50. Low-income students at public schools typically owe about \$13,835, versus \$21,049 at private non-profit and $22,520 at private for-profit schools. The debt-to-earnings ratio is 0.26 at public, 0.45 at private non-profit and 0.51 at private for-profit schools. 
+
+![Figure 1.4](<sq3 hui.png>)
+
+**Meaning**
+
+The scatter plot shows a relatively positive relationship. Schools whose students borrow more also tend to have graduates who earn more. But this relationship is only moderate (a rank correlation of about 0.48), and most of it comes from the fact that longer programs both cost more and pay more. 
+
+**Limitations** 
+
+The scatter plot compares schools, not individual students, and a school’s median earnings reflect who enrolls and which programs it offers as well as its price. 
+
 ## Access Over Time
 ::: {.callout-note appearance="simple" icon=false}
 **Have high-mobility colleges kept enrolling low-income students?**
@@ -138,6 +172,10 @@ Meaning: Old rankings may overstate current access, so families should weigh acc
 
 ![Figure 1.4](<sq4 jenny.png>)
 
+**What it shows**
+
+High-mobility colleges' share of low-income students fell by 2.7 points on average, while low-mobility colleges' share rose by 1.4 points, and both changes are statistically significant.
+
 **Limitations** 
 
 Results are descriptive, not causal. High-mobility colleges started higher (17% vs. 9%), and adjustment only partly addresses this. Data ends with the 1991 cohort, and missing SAT and price data restrict the regression to mostly selective colleges.
@@ -146,7 +184,7 @@ Results are descriptive, not causal. High-mobility colleges started higher (17% 
 ::: {.callout-note appearance="simple" icon=false}
 **Do low-income graduates of high-mobility colleges earn more than their peers at low-mobility colleges? This tests whether rankings show up in paychecks.**
 :::
-For the full analysis, see [Carlos's SQ5 report](https://huiooe.github.io/docs/individual_report.html)
+For the full analysis, see [Jinxia's SQ5 report](https://huiooe.github.io/docs/individual_report.html)
 
 **Approach:**
 
@@ -158,7 +196,12 @@ We found that ten years after entry, graduates from high-mobility colleges earn 
 
 ![Figure 1.5](<sq5 jinxia.png>)
 
+**What it shows**
+
+10-year earnings rise from $51,555 to $58,242 across mobility tiers, with non-overlapping 95% CIs confirming a significant $6,687 gap.
+
 **Meaning**
+
 High-mobility rankings do show up in real paychecks—and paired with comparable net costs, these schools deliver strong net ROI for low-income students.
 
 **Limitations**
@@ -169,7 +212,7 @@ Scorecard earnings track federal financial aid recipients 10 years post-entry ra
 ::: {.callout-note appearance="simple" icon=false}
 **To what extent do college graduation rates differ between low-income and higher-income students?**
 :::
-For the full analysis, see [Carlos's SQ4 report](https://huiooe.github.io/docs/individual_report.html)
+For the full analysis, see [Carlos's SQ6 report](https://huiooe.github.io/docs/individual_report.html)
 
 **Approach:**
 
@@ -181,12 +224,48 @@ High-income students graduate at substantially higher rates than low-income stud
 
 ![Figure 1.6](<sq6 carlos.png>)
 
+**What it shows**
+
+As mentioned above, students from higher-income families tend to graduate at higher rates than those from lower-income families. The visualization demonstrates how this disparity becomes clearer when differences in student cohort sizes are taken into account. This suggests that treating all institutions equally may hide the true extent of graduation rate disparities among students.
+
 **Meaning**
 
 The findings suggest that socioeconomic background is strongly associated with college completion. The substantial increase in the graduation rate gap after accounting for student cohort sizes suggests that institution-level averages may understate the disparities experienced by students. These disparities may reflect differences in access to financial resources and the ability to balance employment and academic responsibilities. The findings highlight the importance of addressing socioeconomic barriers to college completion and accounting for differences in student population sizes when evaluating educational outcomes.
 
-Limitations:
+**Limitations**
+
 Graduation rates measure completion at the original institution within six years and do not account for students who transfer and subsequently graduate from another institution. 
 
+# Overall Findings
+
+Across the six research questions, our findings suggest that high-mobility colleges provide strong economic returns without requiring higher educational costs or highly selective admissions. Students attending high-mobility institutions earn approximately $6,687 more annually ten years after entering college, while facing comparable net prices and manageable levels of student debt. Additionally, the mobility rate remains consistent at 1.9% across four-year institutional selectivity tiers, suggesting that elite admissions are not necessary to achieve upward economic mobility.
+
+Despite these positive outcomes, significant challenges remain in college access and completion. Approximately 74% of high-mobility colleges experienced a decline in the proportion of low-income students enrolled, suggesting that access to institutions that promote economic mobility is shrinking. Furthermore, low-income students continue to graduate at substantially lower rates than their high-income peers, with graduation rate gaps ranging from 12.8 to 26.3 percentage points.
+
+Collectively, these findings suggest that while higher education can serve as an effective pathway to economic mobility, its benefits are not equally accessible to all students. Improving access to high-mobility institutions and addressing socioeconomic barriers to college completion could help expand opportunities for upward economic mobility.
+
+# Key Limitations
+
+Several limitations should be considered when interpreting these findings. The Chetty Mobility Report Cards data are based on students born between 1980 and 1982, while the College Scorecard data reflect more recent student cohorts.
+
+Additionally, the analysis relies on observational, institution-level data and therefore cannot establish causal relationships or fully capture differences across academic majors and individual student circumstances. Finally, missing and privacy-suppressed data, particularly for institutions with open admissions policies or small student cohorts, may limit the representativeness of these findings.
+
+# Connection to Previous Research (Literature)
+
+Our findings both reinforce and extend prior work on college economic mobility. Consistent with Chetty et al. (2017), we find that upward mobility is not exclusive to elite institutions—four-year colleges across selectivity tiers achieve comparable overall mobility rates (~1.9%), while high-mobility colleges still deliver a +$6,687 10-year earnings advantage.
+
+Building on Third Way’s Economic Mobility Index (2022–2023)—which relies on net price rather than debt—we show that low-income students at high-mobility colleges pay virtually the same net price (~$14,300) as peers elsewhere while taking on manageable debt relative to earnings. Finally, by tracking changes beyond Chetty’s 1980–82 baseline, we uncover a critical warning: roughly three-quarters of high-mobility colleges have reduced low-income enrollment share, and large completion gaps persist. 
+
+# Conclusion and Future Research
+
+Overall, high-mobility colleges remain a strong bet for low-income students: they deliver meaningfully higher 10-year earnings without requiring elite admissions or charging higher net prices than low-mobility peers. However, shrinking low-income enrollment and wide graduation gaps show that access and completion remain major hurdles.
+
+Looking ahead, three next steps can build on this project:
+
+Add Major-Level Data: Integrate Scorecard field-of-study datasets to separate school effects from major mix and pinpoint which specific degrees drive upward mobility.
+
+Run Causal Policy Evaluations: Apply quasi-experimental methods to isolate causal impacts on low-income enrollment and earnings beyond descriptive trends.
+
+Build an Interactive ROI Tool: Deploy a student-facing Quarto/Shiny dashboard allowing low-income applicants to filter colleges by net price, debt burden, and 10-year payoff.
 
 
