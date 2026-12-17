@@ -143,6 +143,28 @@ Meaning: Old rankings may overstate current access, so families should weigh acc
 Results are descriptive, not causal. High-mobility colleges started higher (17% vs. 9%), and adjustment only partly addresses this. Data ends with the 1991 cohort, and missing SAT and price data restrict the regression to mostly selective colleges.
 
 ## Earnings
+::: {.callout-note appearance="simple" icon=false}
+**Do low-income graduates of high-mobility colleges earn more than their peers at low-mobility colleges? This tests whether rankings show up in paychecks.**
+:::
+For the full analysis, see [Carlos's SQ5 report](https://huiooe.github.io/docs/individual_report.html)
+
+**Approach:**
+
+We compared 10-year post-entry median earnings across mobility tiers (bottom 25%, middle 50%, top 25%) for all 2,413 campuses using 95% confidence intervals. To make sure the earnings gap wasn’t just driven by school differences, we also ran a regression controlling for net cost, graduation rate, and admission rate.
+
+**Findings**
+
+We found that ten years after entry, graduates from high-mobility colleges earn an average of $58,242—$6,687 more than low-mobility peers, with non-overlapping 95% CIs. After controlling for net cost, graduation rate, and selectivity, each 1-point gain in mobility still adds $2,339 (p < 0.001) in earnings. Notably, this metric has 0.0% missing data across all 2,413 campuses.
+
+![Figure 1.5](<sq5 jinxia.png>)
+
+**Meaning**
+High-mobility rankings do show up in real paychecks—and paired with comparable net costs, these schools deliver strong net ROI for low-income students.
+
+**Limitations**
+
+Scorecard earnings track federal financial aid recipients 10 years post-entry rather than Chetty’s exact age-30 tax cohort, and institutional medians mask major-specific wage differences.
+
 ## Graduation
 ::: {.callout-note appearance="simple" icon=false}
 **To what extent do college graduation rates differ between low-income and higher-income students?**
