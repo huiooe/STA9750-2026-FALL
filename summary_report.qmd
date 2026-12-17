@@ -1,6 +1,6 @@
 ---
-title: "Final Summary Report"
-author: "Degree of Freedom"
+title: "Course Project Final Summary Report"
+author: "Degrees of Freedom"
 date: "2026-12-17"
 engine: knitr
 format:
@@ -26,7 +26,7 @@ For many low-income students, college is a bet on a better life. It can lift a f
 <span style="font-size: 1.3em;">Which colleges actually help low-income students move up the income ladder today, and is it worth it once you factor in cost and debt?</span>
 :::
 
-| | Sub-question | Why it matters | Lead |
+| | Specific-question | Why it matters | Lead |
 |:--|:--|:--|:--|
 | [SQ1](#sec-sq1) | Are more selective colleges associated with higher mobility, or do less selective schools do just as well? | Prestige may not be the only path up, though we can show association, not causation | Waseeem |
 | [SQ2](#sec-sq2) | How much do students from families earning \$0 to \$30k pay after aid, and are high-mobility colleges more affordable? | A path up only helps if students can afford it | Isabela |
@@ -168,7 +168,7 @@ Results are descriptive, not causal. High-mobility colleges started higher (17% 
 ::: {.callout-note appearance="simple" icon=false}
 **Do low-income graduates of high-mobility colleges earn more than their peers at low-mobility colleges? This tests whether rankings show up in paychecks.**
 :::
-For the full analysis, see [Jinxia's SQ5 report](https://huiooe.github.io/docs/individual_report.html)
+For the full analysis, see [Jinxia's SQ5 report](https://jinxiaz13.github.io/STA9750-2026-FALL/individualReport.html)
 
 **Approach:**
 

@@ -1,5 +1,5 @@
 ---
-title: "Final Individual Report"
+title: "Course Project Final Individual Report"
 subtitle: "Debt"
 author: "Hui Gao"
 date: "2026-12-17"
@@ -52,9 +52,10 @@ theme_set(theme_minimal(base_size = 12) +
                   legend.position = "bottom"))
 ```
 
-::: {.callout-important appearance="simple" icon=false}
-## Overarching question
-**Which colleges actually help low-income students move up the income ladder today, and is it worth it once you factor in cost and debt?**
+::: {style="background: #1f3a5f; color: white; padding: 1.5em 2em; border-radius: 6px; margin-bottom: 1.5em;"}
+<span style="font-size: 0.8em; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.8;">Overarching Question</span>
+
+<span style="font-size: 1.3em;">Which colleges actually help low-income students move up the income ladder today, and is it worth it once you factor in cost and debt?</span>
 :::
 
 # Introduction
@@ -611,7 +612,7 @@ ggplot(boot_results, aes(estimate, fct_rev(sector), colour = sector)) +
 
 ## How this answers the overarching question
 ::: {.callout-important appearance="simple" icon=false}
-## Overarching question
+## Overarching Question
 **Which colleges actually help low-income students move up the income ladder today, and is it worth it once you factor in cost and debt?**
 :::
 The overarching question asks which colleges help low-income students move up, and whether it is worth it once cost and debt are counted. My step focuses on the debt part.
@@ -630,4 +631,8 @@ Most schools still sit below the 0.50 warning line (about 92%), so for the typic
 
 This conclusion has limits. The scatter plot compares schools, not individual students, and a school's median earnings reflect who enrolls and which programs it offers as well as its price. It shows that more debt is not linked to higher earnings across schools, not that debt causes lower earnings. Earnings are also measured for students who were working and not in school, which can make some schools look better than they are.
 
+::: {.callout-note title="AI Usage Statement" collapse="true"}
 
+Claude was used to help write the code in this project, but all non-code text was generated without the use of any Generative AI tools. Additionally, Claude was used to provide additional background information on the topic and to brainstorm ideas for the final open-ended prompt.
+
+:::
