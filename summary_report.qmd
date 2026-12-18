@@ -28,7 +28,7 @@ For many low-income students, college is a bet on a better life. It can lift a f
 
 | | Specific-question | Why it matters | Lead |
 |:--|:--|:--|:--|
-| [SQ1](#sec-sq1) | Are more selective colleges associated with higher mobility, or do less selective schools do just as well? | Prestige may not be the only path up, though we can show association, not causation | Waseeem |
+| [SQ1](#sec-sq1) | Are more selective colleges associated with higher mobility, or do less selective schools do just as well? | Prestige may not be the only path up, though we can show association, not causation | Waseem |
 | [SQ2](#sec-sq2) | How much do students from families earning \$0 to \$30k pay after aid, and are high-mobility colleges more affordable? | A path up only helps if students can afford it | Isabela |
 | [SQ3](#sec-sq3) | How large is low-income students' debt compared with their earnings after college? | Even an affordable college can leave unmanageable debt | Hui |
 | [SQ4](#sec-sq4) | Have high-mobility colleges kept enrolling low-income students? | Rankings reflect past cohorts, and access may have since narrowed | Jenny |
