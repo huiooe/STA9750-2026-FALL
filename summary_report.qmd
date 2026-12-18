@@ -86,7 +86,7 @@ Merging Scorecard net price with Chetty Table 1 (keeping 1,907 main campuses), w
 
 **Findings**
 
-We discovered that high-mobility colleges cost the same as low-mobility colleges. $12,430 is the median net price after aid for families that earn $0-30k. This is less than half of the sticker price of $27,981 (before aid). $66 is the monetary difference between high-mobility and low-mobility colleges ($14,319 vs. $14,385). The t-test gave p=0.91 and found there is not a significant difference. What really changes the price is whether the college is public or private. Low-income families pay about $8,300 at public colleges vs. $19,400 at private nonprofits. Even when we compared colleges of the same type, high-mobility colleges were not cheaper.
+We discovered that high-mobility colleges cost the same as low-mobility colleges. \$12,430 is the median net price after aid for families that earn \$0-30k. This is less than half of the sticker price of \$27,981 (before aid). \$66 is the monetary difference between high-mobility and low-mobility colleges (\$14,319 vs. \$14,385). The t-test gave p=0.91 and found there is not a significant difference. What really changes the price is whether the college is public or private. Low-income families pay about \$8,300 at public colleges vs. \$19,400 at private nonprofits. Even when we compared colleges of the same type, high-mobility colleges were not cheaper.
 
 ![Figure 1.2: Average net prices after aid for $0–$30k families are nearly identical across mobility tiers.](<sq2 isabela.png>)
 
